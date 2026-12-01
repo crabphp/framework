@@ -97,6 +97,8 @@ A worker handles many requests by switching between them whenever one waits. It 
 
 So call other APIs with the HTTP client, never with cURL. Database queries are short on a healthy database; run more workers (`server.workers`) for more queries at once. Work that takes seconds belongs in a [queue](queues.md), whose workers are separate processes.
 
+One request can also wait on several things at once, such as three API calls, with [`Async`](async.md).
+
 ## Following one request
 
 1. A worker accepts the connection and reads the request.

@@ -65,6 +65,7 @@ A contract exists for everything a package touches, including where no PSR exist
 | `Validation\Validator`, `Validation\Rule` | none | today |
 | `Console\Console` | none | today |
 | `Clock\Clock` | PSR-20 `ClockInterface` | today |
+| `Async\Async` | none; runs work at once on the engine's `Task` and `Cancellation` | today |
 | `Http\Middleware`, `Http\Handler` | none; Crab's own, given Crab's `Http\Request` | today |
 | `Auth\Identity`, `Auth\PasswordHasher` | none | today |
 | `Auth\TokenStore`, `Auth\IdentityResolver` | none | today, for authentication by token |

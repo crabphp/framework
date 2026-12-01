@@ -32,6 +32,7 @@
 - [AI applications](ai.md)
 - [Task scheduling](scheduling.md)
 - [HTTP client](http-client.md)
+- [Concurrency](async.md)
 - [WebSockets](websockets.md)
 - [Broadcasting](broadcasting.md)
 

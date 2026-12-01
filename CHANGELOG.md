@@ -2,6 +2,10 @@
 
 Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor version may break what an application writes; the entry says what to change.
 
+## Unreleased
+
+- **Running work at once:** `Crab\Contracts\Async\Async`, in every application, runs pieces of work at once in the worker and waits for them: `all()` for results under the same keys, `race()` for the first to finish, `map()` for many items with a limit at a time, `timeout()` for a deadline that throws `Contracts\Async\TimedOut`, and `sleep()`. Each piece gets a `Cancellation` of its own; the first failure cancels the rest, and nothing a call starts outlives it. Pass `$request->cancellation()` so the work stops when the client has gone. See [Concurrency](docs/async.md).
+
 ## 0.7.8 — 2026-11-26
 
 A fix for encrypted connections on the poll loop, the default on PHP 8.6.

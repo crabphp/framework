@@ -18,7 +18,7 @@
 
 ## Components
 
-- Each component has its own folder and namespace under `src/` (`Http`, `HttpClient`, `WebSocket`, `Broadcast`, `Routing`, `Validation`, `Auth`, `Container`, `Config`, `Log`, `Clock`, `Console`, `Database`, `Cache`, `Session`, `Storage`, `Events`, `Queue`, `Schedule`, `Testing`) and its tests in the matching folder under `tests/`.
+- Each component has its own folder and namespace under `src/` (`Async`, `Http`, `HttpClient`, `WebSocket`, `Broadcast`, `Routing`, `Validation`, `Auth`, `Container`, `Config`, `Log`, `Clock`, `Console`, `Database`, `Cache`, `Session`, `Storage`, `Events`, `Queue`, `Schedule`, `Testing`) and its tests in the matching folder under `tests/`.
 - Every component has the same shape: it works standalone, has a contract when packages touch it, ships a `<Component>Plugin` when it is optional, and is kept able to be published as its own package the way the engine is.
 - A component works on its own, without `App`, the container or a plugin. It may depend on `Contracts`, on PSR interfaces and on the engine, and on another component only where that is its purpose. `tests/LayerBoundaryTest.php` enforces this; a new dependency between components is added to its `ALLOWED` list deliberately, never worked around.
 - The root of `src/` is the glue that makes components an application: `App.php`, `AppBuilder.php`, `Server.php`, `Route.php`, `Command.php`, `helpers.php`, and `Commands/` for built-in commands. Code that needs `App` belongs there, not inside a component.
@@ -260,6 +260,12 @@
 - `everySeconds()` is the one kind of time that is not a cron expression: an interval, run by a repeating timer of the engine's loop that `Scheduler::repeat()` starts, counted from when the scheduler starts. Do not add seconds to `Cron`, and do not make the scheduler wake every second to look for due tasks.
 - A task due while its last run is still going is skipped and logged, in the worker that runs it. Such a skip is not logged for a task set with `everySeconds()`. Across machines, `onOneServer()` agrees through `Cache::lock()`: on a lock named after the minute for a cron task, and for an interval task on one lock that the server running it refreshes at every run, since servers share no name for such a run. `withoutOverlapping()` extends the skip to every scheduler sharing the cache with a lease the run renews every third of its length; a lease that cannot be renewed is logged, never used to stop the run. A schedule that asks for either without a cache is refused when `schedule:work` starts.
 - A minute the scheduler was not running in is not made up for.
+
+## Async
+
+- `Contracts\Async\Async` is how application code runs work at once: `all()`, `race()`, `map()`, `timeout()`, `sleep()`, bound in `App` core like the clock. It is built on the engine's `Task` and `Cancellation` and keeps no state, so one object serves the worker.
+- It is structured: every call returns only once all the work it started has finished, cancelled ones included. There is no fire-and-forget `run()`: with no request scope nothing could stop a loose task outliving its request; such work is a job.
+- A call takes the caller's cancellation as an argument (`$request->cancellation()`, a job's), never from a request scope. The first failure cancels the rest and is thrown; what the cancelled pieces end with is dropped, as an echo of it, never logged.
 
 ## Database
 

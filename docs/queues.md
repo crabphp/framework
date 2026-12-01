@@ -245,7 +245,7 @@ Two settings decide how many jobs run at once, and they suit different work:
 - **`--workers`** is processes. Each runs one job at a time unless told otherwise. Add workers for jobs that compute or use the database, since those hold a process while they run.
 - **`--concurrency`** is jobs inside one process. It helps only jobs that spend their time waiting through Crab, such as calls made with the [HTTP client](http-client.md). Ten jobs that each wait two seconds for an API then take two seconds together, in one process.
 
-When in doubt, raise `--workers` and leave concurrency at 1.
+When in doubt, raise `--workers` and leave concurrency at 1. One job can also wait on several things at once with [`Async`](async.md).
 
 ### Supervisors
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Crab;
 
+use Crab\Async\Async;
 use Crab\Auth\AuthPlugin;
 use Crab\Auth\TokenAuthPlugin;
 use Crab\Broadcast\BroadcastPlugin;
@@ -27,6 +28,7 @@ use Crab\Config\Env;
 use Crab\Console\Console;
 use Crab\Container\Container;
 use Crab\Container\ServicesException;
+use Crab\Contracts\Async\Async as AsyncContract;
 use Crab\Contracts\Broadcast\Broadcaster;
 use Crab\Contracts\Clock\Clock as ClockContract;
 use Crab\Contracts\Config\Config as ConfigContract;
@@ -315,6 +317,8 @@ final class App implements Handler, Runner
         $container->singleton(ClockContract::class, static fn(): SystemClock => new SystemClock());
         $container->singleton(ClockInterface::class, ClockContract::class);
         $container->singleton(SystemClock::class, ClockContract::class);
+        $container->singleton(AsyncContract::class, static fn(): Async => new Async());
+        $container->singleton(Async::class, AsyncContract::class);
         $container->singleton(
             ErrorHandler::class,
             static fn(ContainerContract $container): ErrorHandler => new ErrorHandler(

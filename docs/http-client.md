@@ -26,6 +26,8 @@ Always use it in place of cURL, Guzzle or `file_get_contents()`. Those hold the 
 
 It is the PSR-18 client, so a library that asks for `Psr\Http\Client\ClientInterface` is given the same one.
 
+To make several calls at once and wait for all of them, see [Concurrency](async.md).
+
 ## Configuration
 
 The HTTP client is registered by default by `App::configure()`, so it needs nothing in `app.php`.

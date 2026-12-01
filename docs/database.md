@@ -206,7 +206,7 @@ A connection the server closed while it sat idle is replaced, and the statement 
 
 ## Not blocking the worker
 
-Turn on `async` when MySQL queries keep your HTTP workers waiting while other requests could run. The driver suspends the calling fiber during socket I/O and lets the worker serve other requests. SQL, bound values, rows, transactions, migrations and the query builder keep their existing contracts.
+Turn on `async` when MySQL queries keep your HTTP workers waiting while other requests could run. The driver suspends the calling fiber during socket I/O and lets the worker serve other requests. SQL, bound values, rows, transactions, migrations and the query builder keep their existing contracts. It also lets one request run several queries at once, with [`Async`](async.md).
 
 ```php
 // config/database.php

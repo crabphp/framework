@@ -492,6 +492,20 @@ $http->request('PUT', $url, body: $csv, headers: ['Content-Type' => 'text/csv'])
 - **`stream()` returns at the answer's head,** and its body is read as it arrives: `events()` gives server-sent events and `lines()` lines, each once it has come. See [Streaming answers](docs/http-client.md#streaming-answers).
 - **It is PSR-18's client** under the contract `Contracts\HttpClient\Client`; `sendRequest()` takes any PSR-7 request, and a library that asks for `Psr\Http\Client\ClientInterface` is given the same object.
 
+### Several at once
+
+`Crab\Contracts\Async\Async`, in every application, makes calls at once and waits for them all, so the action takes as long as the slowest. The first failure cancels the rest. `race()`, `map()` with a limit and `timeout()` are beside it; see [Concurrency](docs/async.md).
+
+~~~php
+$results = $this->async->all(
+    [
+        'eu' => fn(Cancellation $own): mixed => $this->http->request('GET', $euUrl, cancellation: $own)->json(),
+        'us' => fn(Cancellation $own): mixed => $this->http->request('GET', $usUrl, cancellation: $own)->json(),
+    ],
+    $request->cancellation(),
+);
+~~~
+
 ### Timeouts
 
 ~~~php
