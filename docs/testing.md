@@ -19,9 +19,9 @@
 
 ## Introduction
 
-A Crab application is tested without a server. A test loads `app.php`, hands the application a request, and reads the response; no port is opened and nothing is forked, while the time it takes depends on your code and services.
+You can test a Crab app without booting a server. Your test loads `app.php`, passes a request to the app, and inspects the response—no open ports, no forked processes, and fast execution.
 
-Most of your code needs even less. Actions, jobs, listeners and commands are plain classes: a test makes one with `new` and calls it.
+Most of your code needs even less setup. Actions, jobs, listeners, and commands are plain PHP classes, so you can instantiate them with `new` and call them directly.
 
 Tests use PHPUnit and live in `tests/`. Run them with `composer test`.
 

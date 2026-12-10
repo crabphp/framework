@@ -12,9 +12,9 @@
 
 ## Introduction
 
-Crab's database layer is thin and explicit: pooled connections, SQL with bound values, a [query builder](queries.md) for the common statements, and [migrations](migrations.md) for the tables. Rows are plain arrays.
+Crab's database layer is thin and explicit: pooled connections, parameterized SQL, a [query builder](queries.md) for everyday queries, and [migrations](migrations.md) for schema changes. Rows come back as plain arrays.
 
-MySQL and SQLite are supported. SQLite needs no server and suits development, tests and small services; the skeleton uses it until you set a MySQL address. PostgreSQL is not supported. A SQLite file is shared by every process of the application, so it is opened with a write-ahead log and a transaction takes the write lock when it starts: writers wait their turn, for up to five seconds, where they would otherwise be refused with "database is locked".
+MySQL and SQLite are supported; PostgreSQL is not. SQLite needs no external server and works great for local dev, tests, and small services—it's the skeleton's default until you configure MySQL. Because every process shares the same SQLite file, Crab opens it in WAL mode and acquires write locks at transaction start, waiting up to five seconds instead of failing immediately with `"database is locked"`.
 
 ## Configuration
 

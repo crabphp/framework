@@ -13,9 +13,9 @@
 
 ## Introduction
 
-Crab is a PHP framework focused on JSON APIs and services. It runs your application as a long-lived server: the code is loaded once, and worker processes then answer requests for as long as they live, without PHP-FPM, Nginx or Apache in front.
+Crab is a PHP framework focused on JSON APIs and services. It runs your app as a long-lived server: your code loads once, and worker processes handle requests continuously without PHP-FPM, Nginx, or Apache in front.
 
-The framework provides routing, typed actions with validation, middleware, a database layer with a query builder and migrations, token and cookie authentication, sessions, a cache, events, a queue, a scheduler, an HTTP client and streaming responses, with durable runs and actors as packages of their own. There is no ORM.
+The framework includes routing, typed actions with validation, middleware, a database layer with a query builder and migrations, token and cookie auth, sessions, caching, events, queues, a scheduler, an HTTP client, and streaming responses. Durable runs and actors are available as separate packages. There is no built-in ORM.
 
 > [!NOTE]
 > For HTML pages, [Arc](views.md) is an optional package of templates and typed components, not part of the API-focused core.
@@ -46,11 +46,11 @@ php cua dev
 
 Open `http://127.0.0.1:8080`. `cua` is the application's command line; `php cua` on its own lists every command.
 
-`dev` restarts the server whenever you save a file under `app/`, `config/` or `routes/`, or `.env`, so there is nothing to restart by hand while you work. In production the server is run with `start`; see [Deployment](deployment.md).
+`dev` restarts the server whenever you save a file under `app/`, `config/`, `routes/`, or `.env`, so you don't have to restart it manually while developing. In production, run the server with `start`; see [Deployment](deployment.md).
 
 ## Developing on Windows
 
-Develop on Windows inside WSL 2, the Windows Subsystem for Linux: a real Linux system that runs beside Windows. Crab's server is built on Unix processes and signals, through PHP's `pcntl` and `posix` extensions, which PHP for Windows does not have. So `php cua dev` and `php cua start` do not run in PowerShell or the Command Prompt. Inside WSL, Crab runs as it does on Linux, with every command.
+On Windows, develop inside WSL 2 (Windows Subsystem for Linux), which runs a real Linux environment alongside Windows. Crab's server relies on Unix processes and signals via PHP's `pcntl` and `posix` extensions, which aren't available on native Windows PHP. Because of this, `php cua dev` and `php cua start` won't run in PowerShell or Command Prompt. Inside WSL, Crab works the same as on Linux.
 
 WSL 2 needs Windows 10 version 2004 (build 19041) or later, or Windows 11.
 
@@ -108,7 +108,7 @@ Open `http://localhost:8080` in your browser on Windows; WSL passes the port thr
 Edit the code with an editor that works inside WSL. With VS Code and its WSL extension, run `code .` in the application's folder; the editor opens on Windows and works on the files in Linux.
 
 > [!WARNING]
-> Keep the application in the Linux home folder, such as `~/shop`, not on the Windows drive under `/mnt/c`. Microsoft [recommends against it](https://learn.microsoft.com/en-us/windows/wsl/filesystems#file-storage-and-performance-across-file-systems): reading files across the two systems is much slower, and `dev`, which looks at the watched files again and again to notice a change, slows with it.
+> Keep your project in the Linux home folder (such as `~/shop`), not on the Windows drive under `/mnt/c`. Microsoft [recommends against it](https://learn.microsoft.com/en-us/windows/wsl/filesystems#file-storage-and-performance-across-file-systems): cross-filesystem reads are much slower, and `dev` has to poll watched files for changes, which slows down with it.
 
 ## Your first route
 

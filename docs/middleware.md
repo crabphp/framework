@@ -17,11 +17,11 @@
 
 ## Introduction
 
-Middleware is code that runs around a request: before it reaches the route, after the route has answered, or instead of the route. Use it for what many routes share and none should repeat: authentication, a header on every response, a rate limit, a tenant looked up from the host name.
+Middleware wraps request handling: it can run before a route, after the route returns, or short-circuit the request early. Use it for cross-cutting concerns you don't want to repeat across actions—authentication, response headers, rate limiting, or resolving a tenant from the hostname.
 
-There is one kind, Crab's `Middleware`, with one method: `handle(Request $request, Handler $next)`. It receives Crab's own `Request`, so `$request->user()`, `$request->ip()` and the rest are at hand. There are two places to use it, around every request and around some routes, and the same class works in both.
+Crab uses a single `Middleware` interface with one method: `handle(Request $request, Handler $next)`. Because it receives Crab's `Request`, helpers like `$request->user()` and `$request->ip()` are immediately available. The same middleware class works globally or on specific routes.
 
-It is not PSR-15's `MiddlewareInterface`, whose `process()` is given a bare PSR-7 request; a PSR-15 middleware from a library is not accepted as it is.
+Note that this is not PSR-15's `MiddlewareInterface` (whose `process()` only receives a bare PSR-7 request), so third-party PSR-15 middleware isn't accepted directly.
 
 ## Writing middleware
 
@@ -55,9 +55,9 @@ final readonly class RequireJson implements Middleware
 }
 ```
 
-`$next->handle($request)` is "everything inside this middleware". Code before it runs on the way in, code after it on the way out, and returning without calling it stops the request here.
+`$next->handle($request)` invokes the rest of the pipeline. Code before it runs on the way in, code after it runs on the way out, and returning early stops the request right there.
 
-A middleware class is made by the container, so its constructor can ask for services. Autowired and singleton middleware are kept per worker; a transient `bind()` may make one per stack, so keep request state out of properties.
+Middleware classes are resolved by the container, so you can inject services in the constructor. Autowired and singleton middleware live for the lifetime of the worker (and even transient bindings may be reused per stack), so never store per-request state in properties.
 
 ## Around every request
 
@@ -85,7 +85,7 @@ To change the framework's own part, use one of these two, not both:
 Middleware around every request also runs when no route matches. That is how a `404` still gets its CORS headers.
 
 > [!WARNING]
-> Without the error handler nothing turns an exception into a response for the client: the server answers a bare `500`. Replace it rather than remove it.
+> Without the error handler, unhandled exceptions return a bare `500`. Replace it instead of removing it.
 
 ## Around some routes
 

@@ -13,11 +13,11 @@
 
 ## Introduction
 
-An action often waits on several things that do not depend on each other: three API calls for a dashboard, a query and an HTTP call for a page. Made one after another, the action takes as long as all of them added up. Made at once, it takes as long as the slowest.
+Actions often need to fetch several independent things—three API calls for a dashboard, or a database query alongside an HTTP request. Run sequentially, total latency is the sum of all of them. Run concurrently, it's only as slow as the slowest one.
 
-`Crab\Contracts\Async\Async` runs pieces of work at once inside the worker and waits for them. Each piece runs in a fiber of its own, a strand of execution that pauses while it waits so another can go on. It helps only work that waits through Crab: the [HTTP client](http-client.md), the [database](database.md#not-blocking-the-worker) with `async` turned on, and sleeps. It does not make CPU work faster; for that, run more workers or push a [job](queues.md).
+`Crab\Contracts\Async\Async` runs tasks concurrently inside a worker using PHP fibers, pausing each fiber while it waits on I/O so others can make progress. This speeds up non-blocking I/O routed through Crab—the [HTTP client](http-client.md), the [database](database.md#not-blocking-the-worker) with `async` enabled, and timers. It doesn't parallelize CPU-bound work; for that, add workers or offload to a [queue](queues.md).
 
-It is part of every application and needs nothing in `app.php`.
+`Async` is built in and available in every app without extra setup in `app.php`.
 
 ## Running work at once
 

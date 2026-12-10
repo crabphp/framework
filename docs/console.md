@@ -12,7 +12,7 @@
 
 ## Introduction
 
-`cua` is your application's command line. It runs the server, the migrations and the queue, and it runs commands of your own: an import, a cleanup, a one-off fix. A command has the whole application behind it, the container and your services included, without a web request.
+`cua` is your app's CLI. It runs the server, migrations, and queue workers, plus any custom commands you write for imports, cleanups, or one-off fixes. Commands have full access to your app, container, and services without going through HTTP.
 
 ## Running commands
 

@@ -15,7 +15,7 @@
 
 ## Introduction
 
-Crab validates a request against the action's signature before the action runs. You do not call a validator and you do not write a rules array: a field's type says what is accepted, and attributes add what a type cannot say.
+Crab validates every request against your action's signature before the action runs. You don't call a validator or write rules arrays: parameter types define what's accepted, and attributes add extra constraints.
 
 ```php
 use Crab\Validation\Email;
@@ -39,7 +39,7 @@ Route::post('/users', static function (CreateUser $input): array {
 });
 ```
 
-A request that does not fit is answered `422` with every problem, by field. The same rules hold wherever a field is declared: a property of an [input class](actions.md#an-input-class), a field described with [`#[Fields]`](#describing-fields), a [query field](actions.md#query-fields) or a parameter of the path.
+Invalid requests automatically return a `422` with errors grouped by field. The same rules apply everywhere: properties of an [input class](actions.md#an-input-class), fields declared with [`#[Fields]`](#describing-fields), [query parameters](actions.md#query-fields), and route parameters.
 
 ## Types are rules
 
@@ -55,7 +55,7 @@ A request that does not fit is answered `422` with every problem, by field. The 
 | `array` with `#[ListOf(...)]` | A list of the given kind |
 | `Psr\Http\Message\UploadedFileInterface` | A file of a `multipart/form-data` form, received whole; see [Uploaded files](requests.md#uploaded-files) |
 
-JSON is taken as it is: `"36"` is text and is refused for an `int` field. A query string, a route parameter and a form (`application/x-www-form-urlencoded` or `multipart/form-data`) are always text, so there `page=3` is read as the number `3` and `active=true` as a boolean.
+JSON types are strict: `"36"` is a string and won't pass as an `int`. Query strings, route parameters, and form bodies (`application/x-www-form-urlencoded` or `multipart/form-data`) are always text on the wire, so `page=3` is coerced to `3` and `active=true` to `true`.
 
 ```php
 use Crab\Routing\FromQuery;
@@ -80,7 +80,7 @@ Prefer an enum to `#[OneOf]` when the choices are used in more than one place: t
 
 ### Required, optional and null
 
-Whether a field may be left out and whether it may be null are two questions, answered as PHP answers them for an argument: a default says it may be left out, `?` says it may be null.
+Whether a field can be omitted and whether it can be `null` are separate questions, matching standard PHP parameter semantics: a default value makes it optional, and `?` makes it nullable.
 
 | Declaration | Left out | Sent as null |
 | --- | --- | --- |

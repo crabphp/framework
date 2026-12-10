@@ -53,9 +53,9 @@
 ## Packages
 
 - [Arc](https://github.com/crabphp/arc): HTML templates and typed components, compiled to PHP closures
-- [Runs](https://github.com/crabphp/runs): work of many steps that goes on from where it was
-- [Actors](https://github.com/crabphp/actors): one for each key, taking its messages one at a time
-- [Redis](https://github.com/crabphp/redis): a cache store, a queue store, a session driver and a broadcast carrier
-- [S3](https://github.com/crabphp/s3): a disk on S3, R2, MinIO and other services that speak its API
-- [OpenAPI](https://github.com/crabphp/openapi): OpenAPI documents from the routes and actions
-- [Clockwerk](https://github.com/crabphp/clockwerk): a dashboard for requests, the queue, scheduled tasks and workers
+- [Runs](https://github.com/crabphp/runs): durable, multi-step workflows that resume after crashes or deploys
+- [Actors](https://github.com/crabphp/actors): stateful, single-threaded actors keyed by ID
+- [Redis](https://github.com/crabphp/redis): Redis driver for cache, queues, sessions, and broadcasting
+- [S3](https://github.com/crabphp/s3): S3-compatible storage for S3, R2, MinIO, B2, and Spaces
+- [OpenAPI](https://github.com/crabphp/openapi): generate OpenAPI 3.1 docs from your routes and actions
+- [Clockwerk](https://github.com/crabphp/clockwerk): built-in dashboard for requests, queues, scheduled tasks, and workers

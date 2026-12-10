@@ -10,29 +10,29 @@
 
 ## Introduction
 
-An application built on a language model spends most of its time waiting: for the model's next word, for a tool it called, for a person to approve what it did. Crab waits on the event loop, so a worker serves other requests meanwhile, and gives each kind of waiting its own shape:
+AI apps spend most of their time waiting: for the next token from a model, a tool call to finish, or a person to approve a step. Crab waits on the event loop so workers keep serving other requests in the meantime, and offers dedicated primitives for each pattern:
 
-- **A reply that comes word by word** is an action that returns a generator. Each value it yields reaches the browser as a server-sent event at once. See [Streaming](responses.md#streaming).
-- **Another server's reply that comes word by word,** a model's API, is read with the HTTP client's `stream()`, an event at a time. See [Streaming answers](http-client.md#streaming-answers).
-- **Work of many steps that must not start over,** an agent that plans, searches and writes, is a run, from [crabphp/runs](https://github.com/crabphp/runs). Its steps are kept, so a crash, a deploy or a failed call goes on from where it was, and it may wait days for a person without holding a worker.
-- **A conversation that remembers,** an assistant each customer talks to over many requests, is an actor, from [crabphp/actors](https://github.com/crabphp/actors): one for each customer, taking their messages one at a time and keeping the conversation in memory while it runs.
+- **Streaming tokens to the browser:** Return a generator from an action. Each yielded value goes out immediately as a server-sent event (SSE). See [Streaming](responses.md#streaming).
+- **Streaming from a model's API:** Use the HTTP client's `stream()` method to read upstream SSE events one by one. See [Streaming answers](http-client.md#streaming-answers).
+- **Multi-step workflows that shouldn't restart from scratch:** Use [crabphp/runs](https://github.com/crabphp/runs) for agents that plan, search, and write. Each step's result is persisted, so crashes, deploys, or failed API calls resume where they left off. A run can even wait days for human approval without tying up a worker.
+- **Stateful conversations:** Use [crabphp/actors](https://github.com/crabphp/actors) for per-user assistants. Each customer gets an actor that processes messages one at a time and keeps conversation history in memory.
 
-This page shows when to use which, and how they fit together.
+This page shows when to use each tool and how they fit together.
 
 ## Which to use
 
-| The work | Use | Why |
+| Workload | Use | Why |
 | --- | --- | --- |
-| A chat reply, a summary, one model call the user watches | A generator action relaying `stream()` | Seconds long; the user sees each word as it is written, and leaving stops the call |
-| One model call nobody watches: tagging, a translation | A [job](queues.md) | One step; if it fails, doing it again is the whole of the work |
-| Several model or tool calls in a row | A [run](https://github.com/crabphp/runs), each call a step | A failure at the fifth call does not pay for the first four again |
-| Anything that waits for a person, or for hours | A run with `await()` or `sleep()` | Waiting holds no worker, and survives deploys |
-| A run the user watches | A run, and a generator action that follows it | The work goes on when the browser closes; the page shows how far it got |
-| A conversation over many requests | An [actor](https://github.com/crabphp/actors) for each user | One at a time, in order, with the conversation in memory; nothing to load and save for each message |
+| A chat reply or summary the user watches live | A generator action relaying `stream()` | Takes seconds; the user sees tokens as they arrive, and disconnecting cancels the model call |
+| One background model call (tagging, translation) | A [job](queues.md) | Single step; if it fails, retrying is the entire task |
+| Multiple model or tool calls in sequence | A [run](https://github.com/crabphp/runs), one step per call | If step 5 fails, you don't re-run and re-pay for steps 1–4 |
+| Anything waiting on a human or sleeping for hours | A run with `await()` or `sleep()` | Waiting doesn't tie up a worker and survives deploys |
+| A multi-step run the user watches live | A run plus a generator action following it | Work keeps going if the browser closes, while the page shows live progress |
+| A multi-turn conversation across requests | An [actor](https://github.com/crabphp/actors) per user | Ordered, one message at a time, with history in memory instead of reloading from the database |
 
 ## Relaying a model's reply
 
-An action that streams a model's reply asks the model with `stream()`, reads its events, and yields what the browser needs from each:
+To relay a model's stream to the browser, call `stream()` on the HTTP client, loop over its events, and yield what the client needs:
 
 ```php
 use Crab\Contracts\HttpClient\Client;
@@ -78,28 +78,28 @@ curl -N -X POST localhost:8080/assistant -H 'Content-Type: application/json' -d 
 # data: []
 ```
 
-Words go out as fast as the browser takes them and no faster: when it reads slowly, the generator waits, and the model's reply waits in turn, a quarter of a megabyte ahead at most. Nothing piles up in memory, however many replies a worker relays.
+Tokens are sent only as fast as the browser reads them. If the client is slow, the generator pauses and applies backpressure to the upstream model response (buffering at most 256 KB), so memory never piles up no matter how many streams a worker relays.
 
 ### Before the first word
 
-A generator runs only when the response is sent, after its status has gone, so an error it throws cannot become an error response; it ends the stream early. Do what may fail before the first `yield`. Above, `handle()` is not itself a generator: it asks the model, answers `502` if the model is down, and only then returns the generator that relays the reply. The [validation](validation.md) of the question happens before any of it, so an empty one is a `422` as usual.
+A generator only runs once the response starts streaming—after HTTP headers and status are already sent—so throwing inside it can't produce an HTTP error response; it just cuts the stream short. Do anything that might fail before your first `yield`. In the example above, `handle()` isn't a generator itself: it calls the model first, returns `502` if the upstream API fails, and only then returns the generator. Input [validation](validation.md) runs before `handle()`, so an empty question still returns `422` as usual.
 
-Once streaming, report a failure as an event of your own, such as `yield 'error' => ['message' => ...]`, so the page can say so.
+Once streaming has started, report errors as custom events (such as `yield 'error' => ['message' => ...]`) so the frontend can handle them cleanly.
 
 ### When the reader leaves
 
-When the browser goes away, the generator is stopped at its `yield`, and `$request->cancellation()` is cancelled, so the call to the model stops too and the model's tokens are no longer paid for. Pass that cancellation to every call the generator waits on.
+If the client disconnects, the generator stops at its `yield` and `$request->cancellation()` is triggered. That aborts the upstream model call immediately so you stop paying for unused tokens. Pass that cancellation token to every async call your generator awaits.
 
-A stream may last as long as it keeps moving. One quiet for 30 seconds is cut off, so a model that thinks for longer before its first word needs something yielded meanwhile, such as `yield 'thinking' => []`.
+A stream stays open as long as data keeps flowing. If it goes idle for 30 seconds, it times out—so if a reasoning model thinks for longer before its first token, yield a heartbeat event in the meantime, like `yield 'thinking' => []`.
 
 ## Long work and conversations
 
-Work of many steps that must not start over, and a conversation that remembers, come in packages of their own, each with a section on AI applications:
+Durable multi-step workflows and stateful conversations live in dedicated packages, each with its own AI guide:
 
-- **[Runs](https://github.com/crabphp/runs#in-ai-applications):** an agent's plan, searches and report as steps that are kept, so that a failure at the seventh search does not pay for the six before it again; a person in the loop with `await()`; and a generator action that shows a run as it goes.
-- **[Actors](https://github.com/crabphp/actors#in-ai-applications):** an assistant for each customer, taking their messages one at a time, in the order sent, and keeping the conversation in memory.
+- **[Runs](https://github.com/crabphp/runs#in-ai-applications):** Save each step of an agent's plan, searches, and report so a failure on step 7 doesn't re-run steps 1–6. Supports human-in-the-loop pauses with `await()` and live progress streaming.
+- **[Actors](https://github.com/crabphp/actors#in-ai-applications):** Give each user a dedicated assistant that processes messages in order and keeps conversation history in memory.
 
-An actor and a run go together: the actor takes the conversation, and starts a run for work that must not be lost, such as an order the customer asked it to place.
+Actors and Runs pair well together: the actor handles the ongoing conversation and kicks off a run for durable work that must not be lost, like placing an order.
 
 ## In tests
 

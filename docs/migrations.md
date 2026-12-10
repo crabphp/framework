@@ -16,7 +16,7 @@
 
 ## Introduction
 
-A migration is a file that changes your tables and knows how to take the change back. Migrations live in your repository and run in order, so every machine, yours, a colleague's, production, arrives at the same tables by the same steps.
+A migration is a versioned file that applies a schema change and knows how to roll it back. Migrations live in your repo and run in order, keeping every environment—local, teammates' machines, and production—in sync.
 
 The default database's migrations are in `database/migrations`. To keep them elsewhere, set `migrations` on its connection to the folder; another database always needs a folder of its own.
 

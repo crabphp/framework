@@ -18,9 +18,9 @@
 
 ## Introduction
 
-A WebSocket keeps a connection open for live order updates, a progress display, or an interactive tool. It shares your API's port, routes and middleware. Waiting in one action lets other connections continue.
+WebSockets keep a persistent connection open for live order updates, progress streams, or interactive tools. They share your API's port, routing, and middleware, and waiting on one socket never blocks other connections.
 
-Use ordinary HTTP for a request and its answer. Socket messages arrive at most once, with no history or replay: fetch current state after reconnecting. Use [Broadcasting](broadcasting.md) for channels and updates from other workers, and a single-use ticket to authenticate a browser. Compression and HTTP/2 or HTTP/3 WebSockets are not supported.
+Stick to regular HTTP for standard request/response calls. WebSocket messages are delivered at most once with no built-in replay, so clients should fetch fresh state after reconnecting. Use [Broadcasting](broadcasting.md) for channels and cross-worker updates, and single-use tickets to authenticate browsers. WebSocket compression and HTTP/2 or HTTP/3 WebSockets aren't supported.
 
 ## Your first socket route
 

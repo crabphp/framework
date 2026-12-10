@@ -19,11 +19,11 @@
 
 ## Introduction
 
-The cache keeps the result of slow work so that the next request does not repeat it: exchange rates fetched from another API, a count that takes a second to compute, a rendered report. You give a value a key and a time to live, and read it back until it expires.
+The cache stores the results of slow work so later requests don't repeat it—like exchange rates from an external API, an expensive count, or a rendered report. Store a value under a key with a TTL and read it back until it expires.
 
-Use it for values you can make again. A cache may be emptied at any time, so nothing should exist only there.
+Only cache data you can recompute. A cache can be cleared at any time, so never use it as your sole source of truth.
 
-It is the PSR-16 cache, so a library that asks for `Psr\SimpleCache\CacheInterface` is given the same one.
+Crab implements PSR-16, so any library expecting `Psr\SimpleCache\CacheInterface` receives the same cache instance.
 
 ## Configuration
 

@@ -12,7 +12,7 @@
 
 ## Introduction
 
-Every error a client sees, from a missing route to a crashed action, is built in one place and has one shape. You throw an exception to answer with an error, and anything you did not expect is logged with its trace and answered `500`. Nothing fails silently: a failure in a queue job, a scheduled task or a timer reaches the same log.
+Every error a client sees—from a `404` to an unhandled exception—is formatted in one place with one consistent shape. Throw an exception to return an HTTP error, and anything unexpected is logged with its stack trace and returned as a `500`. Nothing fails silently: errors in queue jobs, scheduled tasks, and timers all go to the same log.
 
 ## The error response
 
@@ -22,7 +22,7 @@ A client that accepts JSON gets JSON:
 {"error": {"status": 404, "message": "No such user."}}
 ```
 
-A validation failure adds the problems by field, each under the part of the request it was in: `fields` for the body, `query` for the query string and `path` for a parameter of the path. A body's field and a query field may share a name, so they are never mixed:
+Validation errors group messages by where the field came from: `fields` for the request body, `query` for the query string, and `path` for route parameters. Body and query fields can share names without colliding:
 
 ```json
 {"error": {"status": 422, "message": "The request is invalid.",
@@ -52,9 +52,9 @@ if ($user['id'] !== $me->id) {
 throw new HttpException(429, 'Slow down.', ['Retry-After' => '30']);  // with headers
 ```
 
-A status below `500` is an answer, not a failure, and is not logged. Use `4xx` for what the client can fix and let real failures be `500`.
+Any status below `500` is treated as a normal client error and isn't logged. Use `4xx` for mistakes the client can fix, and reserve `500` for real server failures.
 
-`HttpException` is one `Crab\Contracts\Http\HttpError`: an exception that carries the status it is answered with, in `$status`, and whose message is shown. Where a class of yours must not depend on HTTP but its mistake can only be the client's, implement `HttpError` on its own exception, as the database's `InvalidCursor` does with `422`.
+`HttpException` implements `Crab\Contracts\Http\HttpError`—an exception with a `$status` code and a client-safe message. If a domain class shouldn't depend on HTTP directly, its own exception can implement `HttpError` (just as the database's `InvalidCursor` does with `422`).
 
 Middleware inside the error handler may throw `HttpException`; middleware prepended outside it must return an error response or catch its own failures:
 
@@ -87,7 +87,7 @@ APP_DEBUG=true
 
 ## Warnings are errors
 
-Inside a worker, a PHP warning or notice is thrown as an `ErrorException`. Reading an undefined array key or a file that is not there fails the request, visibly, where plain PHP would print a line and carry on with a wrong value.
+Inside a worker, PHP warnings and notices are converted into `ErrorException`s. Accessing an undefined array key or a missing file fails the request visibly instead of printing a line and continuing with a bogus value.
 
 - Code silenced with `@` is left alone; check its return value.
 - A deprecation is logged once per place and execution continues.

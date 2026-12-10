@@ -12,9 +12,9 @@
 
 ## Introduction
 
-Most actions never touch the request: they declare the fields they take and receive them checked; see [Actions](actions.md). Take the request itself when you need what a signature cannot say, such as a header, a cookie, an uploaded file or the raw body.
+Most actions never touch the request directly—they declare the fields they expect and receive validated input (see [Actions](actions.md)). Inject the request itself when you need something a signature can't express, like a header, a cookie, an uploaded file, or the raw body.
 
-The request extends the PSR-7 server request. It is immutable: a method starting with `with` returns a changed copy.
+The request extends PSR-7's `ServerRequestInterface` and is immutable: methods starting with `with` return a modified copy.
 
 ## Getting the request
 
@@ -78,7 +78,7 @@ Attributes are how middleware hands something to what runs after it; see [Middle
 $request->ip();          // "203.0.113.7"
 ```
 
-It is the address at the other end of the connection. An IPv4 client of a server listening on `[::]` is given as its IPv4 address, not as `::ffff:203.0.113.7`. Behind a load balancer or a reverse proxy that is the proxy's, for every request. Say which proxies stand in front of the application, and the address becomes the client's:
+This returns the peer IP address on the connection. IPv4 clients connecting to a server listening on `[::]` are normalized to plain IPv4 rather than `::ffff:203.0.113.7`. Behind a load balancer or reverse proxy, this will always be the proxy's IP unless you tell Crab which proxies to trust:
 
 ```php
 // app.php
@@ -87,10 +87,10 @@ use Crab\Http\TrustedProxies;
 ->withMiddleware(prepend: [new TrustedProxies(['10.0.0.0/8', '127.0.0.1'])])
 ```
 
-A proxy passes the client's address on in `X-Forwarded-For`, a header anyone can also write themselves. So it is believed only on a request that comes from a proxy you named, and read from the right: the first address that is not one of your proxies. Without the middleware the header is never read.
+A proxy forwards the client's IP in `X-Forwarded-For`, which anyone can spoof. Crab only trusts that header when the request comes from one of your listed proxies, reading from right to left to find the first non-proxy address. Without `TrustedProxies`, the header is ignored.
 
 > [!WARNING]
-> Name only proxies you run. Trusting an address a client can connect from lets that client say it is anyone, which defeats a limit or a block by address.
+> Only list proxies you control. Trusting an address that clients can connect from directly lets them spoof their IP and bypass rate limits or IP blocks.
 
 ## Uploaded files
 
@@ -172,7 +172,7 @@ These are the `server.max_body` and `server.body_timeout` settings, and they bou
 
 ## A client that has gone
 
-`$request->cancellation()` fires when the client disconnects before the answer is ready. Pass it to slow work that is pointless without a reader, such as a call to another API:
+`$request->cancellation()` triggers if the client disconnects before the response is ready. Pass it to slow operations that aren't worth finishing once the client is gone, such as an external API call:
 
 ```php
 $report = $this->http->request('GET', $url, cancellation: $request->cancellation());

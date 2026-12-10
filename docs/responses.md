@@ -13,7 +13,7 @@
 
 ## Introduction
 
-An action returns data, and Crab sends it as JSON with `200`. Build a response yourself only when the status, a header or the body needs saying. There is one place where status and headers are set, your code, and no attribute or configuration that says them a second time.
+Return plain data from an action, and Crab encodes it as JSON with status `200`. Build a `Response` yourself only when you need a custom status code, headers, or body format. Status and headers are always set in your code—never duplicated in attributes or config.
 
 ## Returning data
 
@@ -24,7 +24,7 @@ return 'pong';                           // a string: text/plain
 return;                                  // nothing: 204 No Content
 ```
 
-A `DateTimeInterface` is written as ISO 8601 text, a backed enum as its value, and a `JsonSerializable` as it says. A [page of query results](queries.md#pagination) is written with its items and its counts.
+`DateTimeInterface` values serialize as ISO 8601 strings, backed enums as their values, and `JsonSerializable` objects as they define. A [page of query results](queries.md#pagination) serializes with its items and pagination metadata.
 
 Give the shape of what you return a type when clients depend on it:
 
@@ -134,11 +134,11 @@ final readonly class ReplyToChat
 }
 ```
 
-Between two values the generator may wait on anything, a query or another API, and the worker serves other requests meanwhile. While the client reads more slowly than the generator yields, the generator waits, so nothing piles up in memory. If the client goes away, the generator is stopped at its `yield` and its `finally` blocks run. Pass `$request->cancellation()` to whatever it waits on, as above, so that the call stops too. Reading another server's answer as it arrives is [`stream()` on the HTTP client](http-client.md#streaming-answers).
+Between yields, the generator can await queries or HTTP calls while the worker serves other requests. If the client reads slower than the generator produces data, the generator pauses automatically so memory doesn't build up. If the client disconnects, the generator stops at its `yield` and runs its `finally` blocks. Pass `$request->cancellation()` to any upstream call (as above) so it cancels too. To read an upstream stream, see [`stream()` on the HTTP client](http-client.md#streaming-answers).
 
-A response may last as long as it keeps moving. The server cuts off a response that sends nothing for 30 seconds, so a generator that may be quiet for longer yields something in between.
+A stream stays open as long as data keeps flowing. The server closes streams that are idle for 30 seconds, so yield a heartbeat event if your generator may pause for longer.
 
-The generator starts when the response is sent, after the action and its middleware have returned. An exception it throws then cannot become an error response, because the status has already gone: it is logged and the connection is closed, so the client sees the stream end without its last event. Check what can fail before the first `yield`, or yield an error event of your own.
+The generator starts running only after the action and its middleware have returned and the response headers are sent. Any exception thrown inside it can't become an HTTP error response—it's logged and the connection closes, so the client sees the stream end early. Do anything that might fail before the first `yield`, or yield your own error event.
 
 For a body that is not events, such as a large CSV made from a query, give the chunks and their type to `Response::stream()`:
 
@@ -170,7 +170,7 @@ A value is written as JSON, as a returned one would be, and a string as it is, o
 
 ## Errors
 
-Do not build an error response by hand. Throw `HttpException`, and the error handler answers in the same form as every other error:
+Don't build error responses by hand. Throw `HttpException` so the error handler formats it consistently with every other error:
 
 ```php
 use Crab\Http\HttpException;

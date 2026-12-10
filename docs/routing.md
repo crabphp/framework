@@ -14,7 +14,7 @@
 
 ## Introduction
 
-A route joins a method and a path to the code that answers it. Routes are declared in `routes/web.php` with `Route::`, once, before the server starts its workers. A route that cannot work, such as one naming a class that does not exist, stops the server from starting and says which route it was.
+A route maps an HTTP method and path to the code that handles it. Declare routes in `routes/web.php` using `Route::` before the server starts its workers. If a route is invalid—for example, referencing a class that doesn't exist—the server refuses to start and tells you which route failed.
 
 ## Basic routes
 
@@ -37,7 +37,7 @@ Route::add('OPTIONS', '/users', [UserController::class, 'options']);    // any o
 
 The second argument is the action: a closure, the name of a class with `handle()`, or a class and the name of one of its methods. [Actions](actions.md) describes what an action takes and returns.
 
-Use a closure for a line or two. Use a class as soon as the action needs a service, such as the database: the container makes the class and gives its constructor what it asks for.
+Use a closure for quick one-liners. Switch to a class as soon as the action needs a service like the database: the container instantiates it and injects its constructor dependencies.
 
 > [!NOTE]
 > `Route::get()` is `$app->router->get()` under a shorter name. It is static because routes are fixed before any request arrives. There is no static name for the request or the user, which differ per request.
@@ -52,7 +52,7 @@ Route::get('/users/{id}/posts/{slug}', static function (int $id, string $slug): 
 });
 ```
 
-The parameter's type is checked. With `int $id`, a request for `/users/abc/posts/x` is answered `422` before the action runs. A parameter may be `string`, `int`, `float` or `bool`.
+Parameter types are validated automatically. With `int $id`, a request to `/users/abc/posts/x` gets a `422` before your action even runs. Parameters can be `string`, `int`, `float`, or `bool`.
 
 ### Constraining a parameter
 
@@ -90,7 +90,7 @@ Route::prefix('/api')->group(function () {
 
 ## Middleware on a route
 
-`->middleware()` on a route runs around that route alone, inside its groups' middleware. Each route is declared in one statement, and what follows it on that line says more about it:
+`->middleware()` on a route applies only to that route, running inside any group middleware:
 
 ```php
 Route::get('/me', [UserController::class, 'me'])->middleware(TokenAuth::class);
@@ -139,12 +139,12 @@ $router->path('orders.show', ['id' => 12], ['tab' => 'items']);         // /orde
 $router->route('orders.show');                                     // its RouteInfo, or null
 ```
 
-- **Names are unique.** A second route with a name already taken stops the application from starting, naming both routes. A route has one name.
-- **Both chain:** `Route::get('/orders/{id}', ShowOrder::class)->name('orders.show')->middleware(TokenAuth::class);`
-- **Parameters are checked.** One that is missing, one the pattern does not have, or a value its expression refuses, such as `abc` for `{id:\d+}`, throws and names the route. What goes after `?` is the third argument.
-- **Values are encoded.** A parameter matches one path segment, so a `/` in its value is encoded; one with an expression of its own, such as `{path:.+}`, keeps its slashes. A value may be text, a whole number or a backed enum.
-- **Groups do not name.** A route in a group writes its whole name: `admin.users.show`.
-- **`route:list` shows the names** once a route has one.
+- **Names are unique.** Registering a duplicate name stops the app from starting and tells you which routes conflict. Each route can have one name.
+- **Chaining works:** `Route::get('/orders/{id}', ShowOrder::class)->name('orders.show')->middleware(TokenAuth::class);`
+- **Parameters are validated.** Missing parameters, unknown parameters, or values that fail a regex constraint (like `abc` for `{id:\d+}`) throw an exception naming the route. Pass query parameters as the third argument.
+- **Values are URL-encoded.** Regular parameters match one path segment, so `/` is encoded; constrained parameters like `{path:.+}` preserve slashes. Values can be strings, ints, or backed enums.
+- **Groups don't prefix names.** Write the full name on the route itself, such as `admin.users.show`.
+- **`route:list` displays route names** whenever they're set.
 
 ## Socket routes
 
@@ -160,9 +160,9 @@ The action declares `handle(Socket $socket, int $id, ...)`. The action starts in
 
 ## When no route matches
 
-A path no route has is answered `404`. When `server.public` is enabled, Crab first looks for a matching file in that directory after no application route matches, so `GET /favicon.svg` can serve `public/favicon.svg`. A path that exists for another method is answered `405` with an `Allow` header listing the methods it has. Static files allow `GET` and `HEAD`; `HEAD` falls back to a matching `GET` route unless a `HEAD` route exists, and `GET` adds `HEAD` to `Allow`. Both errors have the same body as any other error, JSON when the client accepts it; see [Error handling](errors.md).
+Unmatched paths return `404`. When `server.public` is enabled, Crab checks that directory for a matching static file before returning `404` (so `GET /favicon.svg` serves `public/favicon.svg`). If a path matches a route for a different HTTP method, Crab returns `405` with an `Allow` header listing the supported methods. Static files allow `GET` and `HEAD`; `HEAD` falls back to a matching `GET` route unless a `HEAD` route is defined, and `GET` automatically includes `HEAD` in `Allow`. Both errors use the standard error format (JSON when the client accepts it); see [Error handling](errors.md).
 
-Both pass back through the middleware around every request, which is how a `404` still carries its CORS headers.
+Both `404` and `405` responses still pass back through global middleware, which is how they keep their CORS headers.
 
 ## Listing routes
 

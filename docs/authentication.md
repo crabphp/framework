@@ -24,11 +24,11 @@
 
 ## Introduction
 
-Authentication answers "who is making this request?". In Crab that is decided by middleware, and whatever the way, it ends the same: the middleware puts your user on the request, and an action takes that user as a parameter.
+Authentication answers "who is making this request?". In Crab, middleware handles this: however you authenticate a caller, the middleware attaches the user to the request, and your action receives that user as a parameter.
 
-A token sent in a header and kept in your database authenticates ordinary API requests. Pages a browser loads use the same token in a cookie. For a browser's WebSocket handshake, exchange that authentication for a short-lived, single-use ticket. Anything else, a JWT, a signed URL, a header set by a proxy, is a few lines of middleware of your own.
+For standard APIs, send a database-backed token in a header. For browser pages, send the same token in a cookie. For browser WebSockets, exchange that auth for a short-lived, single-use ticket. Need something else—a JWT, a signed URL, or a proxy header? Write a few lines of custom middleware.
 
-There is no `Auth::user()`. A worker serves requests that overlap, so the user travels with the request and nowhere else.
+There is no `Auth::user()`. Because workers serve concurrent requests, the authenticated user travels on the request object and nowhere else.
 
 ## How it works
 

@@ -18,9 +18,9 @@
 
 ## Introduction
 
-The scheduler runs work by the clock: prune old tokens every night, send a report on the first of the month, refresh a cache every five minutes.
+The scheduler runs recurring tasks on a clock: prune expired tokens every night, send a report on the first of the month, or refresh a cache every five minutes.
 
-On most frameworks you add a cron entry on the server for this. With Crab you declare the tasks in your code, where they are reviewed and deployed with it, and keep one process running, `php cua schedule:work`. It wakes at the start of each minute and runs what is due. No cron entry is needed, and because the scheduler keeps its own time, a task can also run [every few seconds](#every-few-seconds), which cron cannot do.
+Instead of managing server crontab entries, you define your schedule in code—where it's versioned, reviewed, and deployed alongside your app—and run a single `php cua schedule:work` process. It wakes up to run whatever is due, and because it manages its own timer, tasks can run as often as [every few seconds](#every-few-seconds), which cron can't do.
 
 ## Installation
 

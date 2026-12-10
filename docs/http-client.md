@@ -20,13 +20,13 @@
 
 ## Introduction
 
-The HTTP client is how your application calls other servers: a payment provider, a weather API, another of your own services.
+Use Crab's HTTP client whenever your app calls external services—a payment provider, a weather API, or another microservice.
 
-Always use it in place of cURL, Guzzle or `file_get_contents()`. Those hold the whole worker until the other server answers, so one slow API stalls every request the worker has. This client waits on the event loop: while a request is on its way, the worker serves other requests. That holds for every step, finding the server's address, connecting, encrypting, sending and waiting.
+Always use it instead of cURL, Guzzle, or `file_get_contents()`. Those block the entire worker until the remote server responds, so one slow API stalls every other request on that worker. Crab's client runs on the event loop, letting the worker serve other requests during DNS lookup, TLS handshake, sending, and waiting.
 
-It is the PSR-18 client, so a library that asks for `Psr\Http\Client\ClientInterface` is given the same one.
+It implements PSR-18, so any library expecting `Psr\Http\Client\ClientInterface` receives the same client.
 
-To make several calls at once and wait for all of them, see [Concurrency](async.md).
+To run multiple requests in parallel and wait for all of them, see [Concurrency](async.md).
 
 ## Configuration
 

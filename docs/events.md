@@ -16,11 +16,11 @@
 
 ## Introduction
 
-An event says that something happened: a user registered, an order was paid. The code that makes it happen dispatches the event and knows nothing of who reacts. Listeners react: send the welcome email, update a counter, tell another service.
+An event signals that something happened—a user registered, or an order was paid. The code that dispatches the event doesn't need to know what happens next; listeners handle the side effects, like sending a welcome email, updating a counter, or notifying another service.
 
-Use events to keep one piece of code from knowing every consequence of what it does. When registering a user starts to mean six things, the action dispatches `UserRegistered` and the six things are six listeners. Do not use an event for a single consequence that the code may as well call directly.
+Use events when one action triggers several independent side effects: dispatch `UserRegistered` and let six listeners handle the six follow-up tasks. Don't add an event for a single side effect you could just call directly.
 
-It is the PSR-14 dispatcher, so a library that asks for `Psr\EventDispatcher\EventDispatcherInterface` is given the same one.
+Crab implements PSR-14, so any library expecting `Psr\EventDispatcher\EventDispatcherInterface` shares the same dispatcher.
 
 ## Configuration
 

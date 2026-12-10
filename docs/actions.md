@@ -18,9 +18,9 @@
 
 ## Introduction
 
-An action is the code that answers a route. In Crab an action says in its signature what it takes, and the framework does the HTTP around it: it reads the request, checks the data against the signature, calls the action, and turns what it returns into a response.
+An action handles a route. In Crab, your action declares what it needs in its method signature, and the framework handles the HTTP wiring: parsing the request, validating input against the signature, calling the action, and turning its return value into a response.
 
-This is where Crab differs most from Laravel. There is no base controller, no `$request->validate()` and no form request class. The signature is the validation, and an action is an ordinary function you can call in a test.
+This is where Crab differs most from Laravel. There's no base controller, no `$request->validate()`, and no form request class. Your signature *is* the validation, and an action stays a plain function you can call directly in tests.
 
 ```php
 use Crab\Http\Response;
@@ -58,7 +58,7 @@ Route::get('/ping', static fn (): array => ['pong' => true]);
 
 ### A class
 
-One class per action, with `handle()`. Its constructor takes the services it needs, and the container makes it. Name it after what it does, verb first: `ShowUser`, `CreateOrder`, `SendInvoice`.
+One class per action with a `handle()` method. Declare service dependencies in the constructor and the container injects them. Name actions verb-first after what they do: `ShowUser`, `CreateOrder`, `SendInvoice`.
 
 ```php
 // app/Actions/ShowUser.php

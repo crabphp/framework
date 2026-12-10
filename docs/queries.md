@@ -22,7 +22,7 @@
 
 ## Introduction
 
-The query builder writes SQL for you from method calls. Use it for the statements you write every day, selects with conditions, inserts, updates, deletes. It binds every value and quotes every name, and it writes the SQL for the database in use, so the same code runs on MySQL and SQLite.
+The query builder lets you build everyday SQL queries—selects, inserts, updates, and deletes—with fluent PHP methods. It binds every value, quotes every identifier, and generates SQL for whichever driver you're using so the same code runs on both MySQL and SQLite.
 
 Start a query from a table:
 

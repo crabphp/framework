@@ -17,15 +17,15 @@
 
 ## Introduction
 
-A service is an object your application shares: a mailer, a payment client, a repository. The container makes services and hands them to the classes that ask for them. A plugin is where you tell the container how a service is made.
+A service is a shared object in your application—a mailer, a payment client, or a repository. The container builds services and injects them wherever they're needed. A plugin is where you configure how the container builds them.
 
-You rarely call the container yourself. You declare what a class needs in its constructor, and the container supplies it.
+You rarely call the container directly. Declare what a class needs in its constructor, and the container injects it automatically.
 
 ## The container
 
 ### Asking for a service
 
-Type-hint it in a constructor. This works in actions, middleware, commands, jobs, listeners and other services, because the container makes them all:
+Type-hint it in the constructor. This works in actions, middleware, commands, jobs, listeners, and other services because the container instantiates them all:
 
 ```php
 use Crab\Contracts\Database\Database;
@@ -38,11 +38,11 @@ final readonly class SendInvoice
 }
 ```
 
-A class with no binding is made from its constructor's types, so most classes need no registration at all.
+Any class without an explicit binding is autowired from its constructor types, so most classes don't need manual registration.
 
 ### Binding a service
 
-Bind when a class needs something the container cannot work out, such as a value from configuration:
+Register a binding when a class needs something the container can't infer on its own, like a config value:
 
 ```php
 // app/Setup.php

@@ -21,9 +21,9 @@
 
 ## Introduction
 
-A Crab application is its own server. There is no PHP-FPM and no web server to configure in front of it for PHP's sake: `php cua start` listens on a port and answers. What you deploy is one command to keep running, and a way to give it new code.
+A Crab application is its own server. There's no PHP-FPM or reverse proxy required just to run PHP: `php cua start` listens on a port and serves requests directly. Deploying is just keeping one command running and reloading it when you ship new code.
 
-This page covers the three ways to run it, how to replace code while requests are in flight, and what else must be running.
+This page covers the three ways to run Crab, how to deploy new code without dropping in-flight requests, and what other processes you need.
 
 ## Running the server
 
@@ -53,7 +53,7 @@ php cua start --daemon --port=8081  # another application, on 127.0.0.1:8081
 
 ### While developing
 
-`dev` is for your own machine. It runs `start` as a child process and starts it again whenever a PHP file under `app`, `config` or `routes`, or `app.php` or `.env`, is added, changed or removed. When the code does not load, the error stays on the screen, and saving a fix starts the server again.
+`dev` is for local development. It runs `start` as a child process and automatically restarts whenever a PHP file under `app`, `config`, or `routes`—or `app.php` or `.env`—is added, changed, or removed. If your code fails to load, the error stays on screen and saving a fix restarts the server automatically.
 
 Set `server.watch` to other paths. `start` never watches, so a deploy that writes files does not restart a production server.
 

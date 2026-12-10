@@ -13,9 +13,9 @@
 
 ## Introduction
 
-A session keeps a little data for one browser between its requests: the step a visitor has reached in a form of several pages, a "Profile saved." message to show after a redirect, the page to return to after logging in. A cookie names the session, and a driver keeps what it holds.
+A session stores small amounts of per-browser state between requests—such as the current step in a multi-page form, a `"Profile saved."` flash message after a redirect, or the return URL after login. A cookie identifies the session, and a driver stores its data.
 
-Reach for a session for temporary data about a visit. Data that matters to the business, a cart, an order, a checkout, belongs in tables of its own, where it can be found again from another device and read by a job. Who is logged in is not kept in the session either: that is [cookie authentication](authentication.md#cookie-authentication), with tokens that can be revoked.
+Use sessions for temporary visit state. Business data like carts, orders, or checkouts belongs in database tables where it works across devices and background jobs. Logged-in user identity doesn't live in the session either—use [cookie authentication](authentication.md#cookie-authentication) with revocable tokens instead.
 
 ## Configuration
 
@@ -144,9 +144,9 @@ An id the server did not give out is never adopted: a browser that sends one it 
 
 ## How sessions work in a long-running worker
 
-A Crab worker serves many requests at the same time, so nothing about a session is kept in the worker between requests. On each request, `StartSession` makes a session object for that request alone and puts it on the request, where the action receives it. The driver is read the first time the action uses the session, and written after the action only when something changed, a flash was seen, the id must change, or the lifetime should start again.
+Because a Crab worker serves many requests concurrently, session state is never stored on the worker itself. On each request, `StartSession` creates a fresh session object and attaches it to the request, which is then injected into your action. The driver is only read on first access, and only written back if data changed, a flash message was consumed, the ID rotated, or the lifetime needed extending.
 
-Two requests from one browser at the same time, two tabs, each change their own copy. When each is written, its changes are laid over what the driver holds by then, so one tab's `put('a', …)` does not undo another's `put('b', …)`. Where both change the same key, the request that finishes last wins. The cookie driver cannot do this, since each response carries the whole session: there, the last response wins outright.
+Concurrent requests from the same browser (like two open tabs) each mutate their own copy. On save, changes are merged on top of the latest stored state so one tab's `put('a', …)` doesn't clobber another's `put('b', …)`. If both write the same key, the last request to finish wins. The `cookie` driver can't merge like this because each response sends the entire session, so the last response wins.
 
 ## Removing expired sessions
 

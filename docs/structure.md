@@ -7,7 +7,7 @@
 
 ## Introduction
 
-The skeleton is small on purpose: every file in it is one you will open. Your own and package plugins and route and command files are named in `app.php`; the core framework plugins are registered by default and the optional ones, such as the queue's, listed there too, and configuration files and migrations are found inside their configured folders.
+The skeleton is small on purpose: every file in it is one you'll actually open. Your plugins, route files, and console commands are registered in `app.php`. Core framework plugins are enabled by default, optional ones (like queues) are added in `app.php`, and config files and migrations are loaded from their configured folders.
 
 ## The root
 
@@ -42,7 +42,7 @@ tests/              tests that call the application without a server
 
 `storage/` and `.env` are never committed. Nothing the application needs in order to start lives in `storage/`.
 
-`storage/` is where the application writes: logs, the server's process id file and stats, the file cache, the `local` disk and a SQLite file. A relative path starting with `storage/` in a setting, such as `log.path`, is inside it, and `storage_path('database.sqlite')` names a file in it from a configuration file. Move it with `->withStorage('/var/lib/shop')` in `app.php`, or the `CRAB_STORAGE` environment variable, which a relative path follows from the working directory; everything the framework writes follows. See [Storage elsewhere](deployment.md#storage-elsewhere).
+`storage/` is where the app writes runtime files: logs, the server PID and stats, the file cache, the `local` disk, and a SQLite database. Any relative path starting with `storage/` in config (such as `log.path`) resolves inside it, and `storage_path('database.sqlite')` points to a file there. You can move the directory with `->withStorage('/var/lib/shop')` in `app.php` or the `CRAB_STORAGE` environment variable (relative paths resolve from the working directory), and everything the framework writes will follow. See [Storage elsewhere](deployment.md#storage-elsewhere).
 
 Everything begins in `app.php`:
 
@@ -74,7 +74,7 @@ return App::configure(__DIR__)
 
 ## Where to put new things
 
-The framework does not look for folders, so these are suggestions that keep applications alike. `php cua make:middleware`, `php cua make:command` and `php cua make:migration` write into the folders shown.
+The framework doesn't auto-scan folders, so these are conventions to keep projects consistent. `php cua make:middleware`, `php cua make:command`, and `php cua make:migration` generate files in these locations.
 
 | You are adding | Put it in | Then |
 | --- | --- | --- |

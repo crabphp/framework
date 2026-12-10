@@ -13,10 +13,10 @@
 
 ## Introduction
 
-Crab focuses on JSON APIs and services. [Arc](https://github.com/crabphp/arc) is an optional template engine for the pages a browser loads: server-rendered HTML with layouts and reusable components, typed props and compile-time checks. Templates compile to PHP closures, which a worker loads once and keeps. An API does not need this package.
+Crab is built for JSON APIs and services first. [Arc](https://github.com/crabphp/arc) is an optional template engine for browser-rendered HTML pages, with layouts, reusable components, typed props, and compile-time checks. Templates compile into PHP closures that load once per worker. Pure APIs don't need this package.
 
 > [!NOTE]
-> Arc is before 1.0. A minor version may change template syntax or behaviour, and its [changelog](https://github.com/crabphp/arc/blob/main/CHANGELOG.md) says what to change; a patch version never does.
+> Arc is pre-1.0. Minor versions may change template syntax or behavior (documented in its [changelog](https://github.com/crabphp/arc/blob/main/CHANGELOG.md)); patch versions won't.
 
 ## Installation
 

@@ -20,9 +20,9 @@
 
 ## Introduction
 
-A disk is where your application keeps files: users' avatars, exported reports, uploaded documents. It is a folder on this machine or a bucket on S3, and your code talks to both the same way, so the files can move to S3 when the application outgrows one machine without changing the code that writes them.
+A disk is where your app stores files—user avatars, exported reports, or uploaded documents. Whether it's a local folder or an S3 bucket, your code uses the exact same API, so moving to S3 when you outgrow a single server takes a config change instead of a rewrite.
 
-The storage plugin is a core plugin, on without being listed. Out of the box there is one disk, `local`, the folder `files` in the application's [storage directory](deployment.md#storage-elsewhere), `storage/files` unless moved. Disks on S3, and on the services that speak its API (Cloudflare R2, MinIO, Backblaze B2, DigitalOcean Spaces), come from the `crabphp/s3` package.
+Storage is a core plugin enabled by default. Out of the box, you get one `local` disk pointing to `files` inside your [storage directory](deployment.md#storage-elsewhere) (`storage/files` by default). For S3 and S3-compatible services (Cloudflare R2, MinIO, Backblaze B2, DigitalOcean Spaces), install `crabphp/s3`.
 
 ## Configuration
 

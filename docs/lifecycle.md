@@ -11,18 +11,18 @@
 
 ## Introduction
 
-Under PHP-FPM every request starts from nothing: the framework boots, answers and is thrown away. Under Crab the application is loaded once and then serves requests for hours. That is where the speed comes from, and it changes a few habits. This page is the one to read before writing your first service, because the mistakes it prevents are hard to find later.
+Under PHP-FPM, every request starts from scratch: the framework boots, handles one request, and shuts down. Under Crab, your app loads once and serves requests for hours. That's where the speed comes from, and it changes a few habits. Read this page before writing your first service—the mistakes it prevents can be tricky to debug later.
 
 ## The four phases
 
 | Phase | Runs | What happens |
 | --- | --- | --- |
-| 1. Define | Once, in the parent process | `.env` and `config/` are loaded, plugins are registered, routes, middleware and commands are declared |
-| 2. Start | In each worker, as it starts | The middleware is made, and each plugin that asked is started |
-| 3. Request | In each worker, many times, overlapping | Request, middleware, router, action, response |
-| 4. Stop | In each worker, as it stops | Requests have up to `server.drain` seconds to finish, then remaining connections close and plugins stop |
+| 1. Define | Once, in the parent process | Loads `.env` and `config/`, registers plugins, and declares routes, middleware, and commands |
+| 2. Start | In each worker, on startup | Instantiates middleware and runs plugin start hooks |
+| 3. Request | In each worker, concurrently | Runs request, middleware, router, action, and response |
+| 4. Stop | In each worker, on shutdown | Gives in-flight requests up to `server.drain` seconds to finish, closes remaining connections, and stops plugins |
 
-Phase 1 runs when you type `php cua start`. The server then forks its workers, and each worker runs phase 2. Settings that do not fit what they take, invalid routes, middleware construction and plugin start hooks fail startup; an action service can still fail on its first request.
+Phase 1 runs when you start the server with `php cua start`. The server then forks its workers, and each worker runs phase 2. Invalid config values, broken routes, middleware construction errors, and failing plugin start hooks all fail startup immediately; an action's dependencies can still fail on its first request.
 
 ## Where state lives
 
@@ -34,13 +34,13 @@ Everything your application remembers belongs to one of three scopes:
 | Worker | One worker's life | Services from the container, database connections, the logger | Shared by every request the worker serves |
 | Request | One request | The request, its route parameters, the logged-in user | Travels on the request object, nowhere else |
 
-A worker serves requests that **overlap**. While one waits for another API to answer, the same worker starts on the next. Two requests are then inside the same service object at the same moment.
+A worker handles requests **concurrently**. While one request waits on an external API, the same worker starts handling the next. That means two requests can be inside the same service object at the same time.
 
 ## What this changes in your code
 
 ### Services hold no request state
 
-The container keeps autowired classes and singleton bindings per worker; `bind()` makes a new value on each `get()`. A route keeps its resolved action callable for the worker’s life, including an action obtained from a transient binding; it does not ask the container again for each request. A property in a kept service that belongs to one request will be read by another.
+The container caches autowired classes and singleton bindings per worker, while `bind()` creates a new instance on each `get()`. Once a route resolves its action callable, it keeps that instance for the life of the worker (even for transient bindings) instead of re-resolving it on every request. Any per-request state stored on a service property will leak into other requests.
 
 ```php
 use App\User;
@@ -87,26 +87,26 @@ The only global helpers are `config()` and `env()`, because configuration is the
 
 ### Blocking calls hold the worker
 
-A worker handles many requests by switching between them whenever one waits. It can only switch when the waiting is done through Crab:
+A worker handles multiple requests by switching between them whenever one is waiting on I/O. It can only switch when that wait goes through Crab:
 
 | Call | While it waits |
 | --- | --- |
 | The [HTTP client](http-client.md) | The worker serves other requests |
-| A database query (PDO) | The worker waits with it |
-| `file_get_contents()` on a URL, cURL, `sleep()` | The worker waits with it |
+| A database query (PDO) | The worker blocks until it finishes |
+| `file_get_contents()` on a URL, cURL, `sleep()` | The worker blocks until it finishes |
 
-So call other APIs with the HTTP client, never with cURL. Database queries are short on a healthy database; run more workers (`server.workers`) for more queries at once. Work that takes seconds belongs in a [queue](queues.md), whose workers are separate processes.
+Always call external APIs with Crab's HTTP client, not cURL. Database queries are fast on a healthy database; increase `server.workers` if you need more concurrent queries. Work that takes seconds belongs in a [queue](queues.md), which runs in separate worker processes.
 
-One request can also wait on several things at once, such as three API calls, with [`Async`](async.md).
+One request can also run several async operations in parallel, like three API calls at once, using [`Async`](async.md).
 
 ## Following one request
 
 1. A worker accepts the connection and reads the request.
-2. It passes through the middleware around every request, outermost first. The default error handler catches failures beneath it, except cancellation; prepended middleware runs outside it.
-3. The router finds the route. No route is a `404` or `405`, which travels back out through that middleware like any other response.
-4. The request passes through the route's groups' middleware and its own.
-5. The framework reads what the action's signature asks for, validates the request's data against it, and answers `422` itself when it does not fit.
-6. The action runs. What it returns becomes the response: data as JSON, or a response object as it is.
-7. The response travels back out through the same middleware, in reverse.
+2. The request enters global middleware, outermost first. The default error handler catches failures inside it (except cancellation); prepended middleware runs outside the error handler.
+3. The router matches the route. If nothing matches, it returns a `404` or `405`, which flows back out through global middleware like any other response.
+4. The request passes through any group middleware and route-specific middleware.
+5. Crab inspects the action's parameters, validates incoming data against them, and returns a `422` if validation fails.
+6. The action runs. Its return value becomes the response: plain data is encoded as JSON, or a `Response` object is sent as-is.
+7. The response flows back out through the same middleware in reverse order.
 
-The action's signature was read in phase 1, so step 5 costs no reflection per request.
+Action signatures are analyzed during phase 1, so step 5 has zero reflection overhead per request.

@@ -16,7 +16,7 @@
 
 ## Introduction
 
-Configuration has two layers. Values that differ per machine (a database password, the debug switch) live in the environment or in `.env`. Everything else lives in PHP files under `config/`, which read the environment where they need to. Your code reads only `config()`, so there is one place to look for any setting.
+Configuration has two layers. Per-machine values (like database passwords or debug mode) live in environment variables or `.env`. Everything else lives in PHP files under `config/`, which pull from the environment where needed. Your application code only calls `config()`, so there's one consistent place to look up any setting.
 
 ## Environment variables
 
@@ -47,7 +47,7 @@ return [
 - The file may be absent, as it is in production when the environment is set another way.
 
 > [!WARNING]
-> Call `env()` only inside configuration files. Everywhere else read `config()`. Two sources for one setting is how a value ends up different in two places.
+> Only call `env()` inside config files; everywhere else, use `config()`. Reading the same setting from two different sources leads to subtle mismatches.
 
 ## Configuration files
 
@@ -64,7 +64,7 @@ return [
 
 To add a setting of your own, add a key to a file, or add a file. There is nothing to register.
 
-A framework section works without a file, from its defaults. To see every setting of one and change it, write its complete file, each setting at its default with what it does:
+Framework config sections work out of the box using defaults—no file required. To inspect or customize a section's defaults, publish its config file:
 
 ```sh
 php cua config:publish              # lists the sections

@@ -23,11 +23,11 @@
 
 ## Introduction
 
-A queue lets a request hand work to be done later, outside the request. The action pushes a job and answers at once; a separate worker process picks the job up and runs it.
+A queue lets you offload slow work to run outside the HTTP request. Your action pushes a job and returns immediately, while a separate worker process picks it up and runs it in the background.
 
-Use it for anything a client should not wait for or that may need a second try: sending email, calling a slow API, resizing an image, building an export. Use it also for anything that takes more than a moment, because an action that computes for seconds holds its worker while other requests wait.
+Use queues for anything a client shouldn't wait on or that might need retries: sending email, calling slow APIs, resizing images, or generating exports. They're also essential for CPU-heavy work that takes more than a moment, so it doesn't tie up an HTTP worker.
 
-Queue workers are processes of their own, apart from the ones serving HTTP, so a slow job never delays a request.
+Queue workers run as separate processes from HTTP workers, so slow jobs never delay incoming requests.
 
 ## Installation
 

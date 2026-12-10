@@ -10,7 +10,7 @@
 
 ## Introduction
 
-Crab ships a small PSR-3 logger that writes timestamped messages and context to a file or a stream, preserving message newlines. Use it to record what your application did and why it failed. Because it is PSR-3, any library that takes a `Psr\Log\LoggerInterface` is given the same logger, and you can swap in Monolog without changing the code that logs.
+Crab includes a lightweight PSR-3 logger that writes timestamped messages and context to a file or stream, preserving newlines. Because it implements `Psr\Log\LoggerInterface`, any PSR-3-compatible library shares the same logger, and you can swap in Monolog without changing your logging calls.
 
 ## Configuration
 
@@ -27,9 +27,9 @@ return [
 ];
 ```
 
-Write to standard error in a container, where the platform collects it. Write to a file such as `storage/logs/app.log` on a machine you run yourself. The file is opened for appending, so it can be rotated by copying and truncating; if the target cannot be opened, Crab writes to standard error instead.
+Log to `php://stderr` in containers so your platform collects it. On a standalone server, log to a file like `storage/logs/app.log`. Files are opened in append mode so copy-truncate log rotation works cleanly; if the file can't be opened, Crab falls back to `stderr`.
 
-The levels, from least to most severe, are `debug`, `info`, `notice`, `warning`, `error`, `critical`, `alert` and `emergency`. Set `log.level` to `info` or `warning` in production to leave out the chatter.
+Levels from least to most severe are `debug`, `info`, `notice`, `warning`, `error`, `critical`, `alert`, and `emergency`. Set `log.level` to `info` or `warning` in production to keep logs focused.
 
 ## Writing to the log
 
