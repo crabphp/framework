@@ -10,6 +10,9 @@ return [
     // Worker processes. More than one needs PHP's pcntl and posix extensions.
     'workers' => env('SERVER_WORKERS', 1),
 
+    // Serve HTTP and run nothing beside it: no queue's workers, no schedule. `start` and `status` say so.
+    'alone' => env('SERVER_ALONE', false),
+
     // What `php cua dev` watches, to restart the server when you save.
     'watch' => ['app', 'app.php', 'config', 'routes', '.env'],
 
@@ -33,6 +36,10 @@ return [
     // The largest request body taken, in bytes, and how many seconds a client has to send one. Raise both for uploads.
     'max_body' => 1024 * 1024,
     'body_timeout' => 30,
+
+    // Seconds an answer may take, until its first byte and between any two parts of it; the connection is then closed.
+    // Longer than your slowest action waits, and shorter than the proxy in front waits for it.
+    'response_timeout' => 30,
 
     // Seconds to finish in-flight requests on stop or reload; connections still open at the limit are cut.
     'drain' => 5.0,

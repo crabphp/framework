@@ -44,10 +44,12 @@ final class Server
     public const DEFAULTS = [
         'address' => 'tcp://127.0.0.1:8080',
         'workers' => 1,
+        'alone' => false,
         'watch' => self::WATCHED,
         'public' => 'public',
         'max_body' => 1_048_576,
         'body_timeout' => 30,
+        'response_timeout' => 30,
         'drain' => 5.0,
         'max_connections' => 512,
         'max_requests' => 10_000,
@@ -78,10 +80,12 @@ final class Server
             'examples' => ['tcp://127.0.0.1:8080'],
         ],
         'workers' => ['type' => 'integer', 'minimum' => 1],
+        'alone' => ['type' => 'boolean'],
         'watch' => ['type' => 'array', 'items' => ['type' => 'string', 'minLength' => 1], 'minItems' => 1],
         'public' => ['type' => ['string', 'null'], 'minLength' => 1],
         'max_body' => ['type' => 'integer', 'minimum' => 1],
         'body_timeout' => ['type' => 'number', 'exclusiveMinimum' => 0],
+        'response_timeout' => ['type' => 'number', 'exclusiveMinimum' => 0],
         'drain' => ['type' => 'number', 'exclusiveMinimum' => 0],
         'max_connections' => ['type' => 'integer', 'minimum' => 1],
         'max_requests' => ['type' => 'integer', 'minimum' => 0],
@@ -162,6 +166,7 @@ final class Server
         $runtime = $this->keepStats($this->app->runtime($address, $workers, servers: !$single), [
             'address' => $address,
             'mode' => $single ? 'single' : 'foreground',
+            'left' => $this->app->left($single),
         ]);
         if (in_array('--watch-report', $_SERVER['argv'] ?? [], true)) {
             $report = @fopen('php://fd/' . self::WATCH_REPORT, 'wb');
@@ -264,7 +269,12 @@ final class Server
             $address ??= 'tcp://' . stream_socket_get_name($generation->socket, false);
             $about = $held
                 ? ['mode' => 'background', 'held' => true, 'keeper' => posix_getppid()]
-                : ['address' => $address, 'mode' => 'background', 'keeper' => posix_getppid()];
+                : [
+                    'address' => $address,
+                    'mode' => 'background',
+                    'keeper' => posix_getppid(),
+                    'left' => $this->app->left(),
+                ];
             $runtime = $this->keepStats(
                 $this->app->runtime($address, $workers, $generation->socket, held: $held),
                 $about,

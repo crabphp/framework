@@ -245,7 +245,7 @@ final class SettingsTest extends TestCase
         ]);
         self::assertSame(
             [
-                'server.wokers is not a setting; server takes address, workers, watch, public, max_body, body_timeout, drain, max_connections, max_requests, max_memory, memory_limit, loop, pid and log. Did you mean server.workers?',
+                'server.wokers is not a setting; server takes address, workers, alone, watch, public, max_body, body_timeout, response_timeout, drain, max_connections, max_requests, max_memory, memory_limit, loop, pid and log. Did you mean server.workers?',
             ],
             $app->config->problems(),
             "The application's own settings may sit in app, and a section of its own has no rules.",

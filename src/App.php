@@ -113,7 +113,8 @@ use Psr\Log\LoggerInterface;
  * the least severe level it writes. Of the server it serves requests
  * with, "server.max_body" is the largest request body it takes, in bytes
  * (1 MiB unless set), "server.body_timeout" how many seconds a client
- * has to send one (30), "server.max_requests" and "server.max_memory"
+ * has to send one (30), "server.response_timeout" how many seconds an
+ * answer may take (30), "server.max_requests" and "server.max_memory"
  * when an HTTP worker is replaced by a fresh one (10,000 requests, 128M),
  * and "server.memory_limit" the PHP memory limit of each HTTP worker
  * where php.ini sets none (512M).
@@ -819,6 +820,7 @@ final class App implements Handler, Runner
                     $handler,
                     maxBodyBytes: (int) $this->config->get('server.max_body'),
                     bodyTimeout: (float) $this->config->get('server.body_timeout'),
+                    responseTimeout: (float) $this->config->get('server.response_timeout'),
                 ),
                 socket: $socket,
             )
@@ -914,13 +916,25 @@ final class App implements Handler, Runner
     /**
      * The ids of the servers `start` runs with HTTP: every one registered.
      * A plugin listed in app.php runs its server, as QueuePlugin runs the
-     * queue's workers; one that is not listed registers none.
+     * queue's workers; one that is not listed registers none. None of them
+     * when "server.alone" is set.
      *
      * @return list<string>
      */
     public function with(): array
     {
-        return $this->servers->ids();
+        return $this->config->get('server.alone') === true ? [] : $this->servers->ids();
+    }
+
+    /**
+     * The ids of the servers registered that `start` does not run, as
+     * "server.alone" is set, or as one process has room for HTTP alone.
+     *
+     * @return list<string>
+     */
+    public function left(bool $single = false): array
+    {
+        return $single ? $this->servers->ids() : array_values(array_diff($this->servers->ids(), $this->with()));
     }
 
     /**

@@ -130,7 +130,10 @@ final class ServerTest extends TestCase
             self::assertSame('one', $this->get());
         }
         $server = $this->awaitStatus(static fn(array $server): bool => self::handled($server) === 7);
-        self::assertSame(['address' => $this->address, 'mode' => 'background', 'keeper' => $keeper], $server['about']);
+        self::assertSame(
+            ['address' => $this->address, 'mode' => 'background', 'keeper' => $keeper, 'left' => []],
+            $server['about'],
+        );
         self::assertMatchesRegularExpression('~ http #\d +\d+ +\d+s +\d requests? ~', $this->cua('status')[1]);
 
         $killed = $server['workers'][1]['pid'];
@@ -157,6 +160,54 @@ final class ServerTest extends TestCase
         self::assertSame(0, $this->cua('stop')[0]);
         self::assertSame([1, "No server is running.\n"], $this->cua('status'));
         self::assertSame([], glob($this->directory . '/storage/crab.stats/*'), 'Each server removed its file.');
+    }
+
+    public function testAServerAloneRunsNothingBesideHttpAndSaysSoUntilItIsReloadedWithoutThat(): void
+    {
+        file_put_contents(
+            $this->directory . '/app.php',
+            "<?php\nreturn Crab\\App::configure(__DIR__)->withPlugins([Crab\\Queue\\QueuePlugin::class, "
+            . "Crab\\Schedule\\SchedulePlugin::class])->withRouting(routes: 'app/routes.php')->create();\n",
+        );
+        mkdir($this->directory . '/config');
+        file_put_contents($this->directory . '/config/queue.php', "<?php return ['store' => 'memory'];");
+        file_put_contents($this->directory . '/config/server.php', "<?php return ['alone' => true];");
+        [$status, $output] = $this->cua('start', '--daemon', "--address={$this->address}", '--workers=2');
+        self::assertSame(0, $status, $output);
+        self::assertStringContainsString('NOT STARTED: queue, schedule', $output);
+        $groups = static fn(array $server): array => array_column($server['workers'], 'group');
+        $server = $this->awaitStatus(static fn(array $server): bool => $server['state'] === 'running');
+        self::assertSame(['http', 'http'], $groups($server));
+        self::assertStringContainsString('NOT STARTED: queue, schedule', $this->cua('status')[1]);
+        self::assertSame('one', $this->get());
+
+        unlink($this->directory . '/config/server.php');
+        [$status, $output] = $this->cua('reload');
+        self::assertSame(0, $status, $output);
+        $server = $this->awaitStatus(static fn(array $server): bool => count($server['workers']) === 4);
+        self::assertEqualsCanonicalizing(['http', 'http', 'queue', 'schedule'], $groups($server));
+        self::assertStringNotContainsString('NOT STARTED', $this->cua('status')[1]);
+    }
+
+    public function testAnAnswerMayTakeAsLongAsTheSettingSays(): void
+    {
+        mkdir($this->directory . '/config');
+        file_put_contents($this->directory . '/config/server.php', "<?php return ['response_timeout' => 0.3];");
+        file_put_contents(
+            $this->directory . '/app/routes.php',
+            "<?php\nforeach (['/' => 0.1, '/late' => 1.0] as \$path => \$seconds) {"
+            . 'Crab\Route::get($path, static function () use ($seconds): string {'
+            . 'Crab\Engine\Async\Async::sleep(Crab\Engine\EventLoop::current(), $seconds); return "done"; }); }',
+        );
+        [$status, $output] = $this->cua('start', '--daemon', "--address={$this->address}");
+        self::assertSame(0, $status, $output);
+        self::assertSame('done', $this->get());
+        $late = stream_socket_client($this->address, $code, $message, 1);
+        self::assertIsResource($late);
+        stream_set_timeout($late, 5);
+        fwrite($late, "GET /late HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+        self::assertSame('', stream_get_contents($late), 'Past the time the connection is closed.');
+        fclose($late);
     }
 
     public function testReloadAndRestartKeepTheOptionsTheServerWasStartedWith(): void

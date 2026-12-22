@@ -100,7 +100,7 @@ final readonly class Start implements Command
     {
         $output->line('Starting ' . self::name($this->app) . ' server on ' . Server::describe($address));
         if ($single) {
-            $left = $this->app->with();
+            $left = $this->app->left(single: true);
             if ($left !== []) {
                 // One process has room for HTTP alone.
                 $output->line('  --single serves HTTP alone; not started: ' . implode(', ', $left));
@@ -129,6 +129,13 @@ final readonly class Start implements Command
     private static function announceServers(Output $output, App $app, string $address, int $workers): void
     {
         $servers = $app->servers;
+        $left = $app->left();
+        if ($left !== []) {
+            // Work that nobody does is easily forgotten.
+            $output->line();
+            $output->line('  HTTP ALONE, as server.alone is set. NOT STARTED: ' . implode(', ', $left));
+            $output->line();
+        }
         $with = $app->with();
         if ($with === []) {
             return;

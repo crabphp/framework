@@ -250,6 +250,7 @@ It says that this worker answers, and asks nothing of the database. That is deli
 | `log.level` | `debug` | The least severe level written |
 | `server.address` | `tcp://127.0.0.1:8080` | Where the server listens |
 | `server.workers` | `1` | Worker processes |
+| `server.alone` | `false` | Serve HTTP and run nothing beside it, no queue's workers and no schedule; `start` and `status` say what is not started. See [HTTP alone](deployment.md#http-alone) |
 | `server.watch` | `app`, `app.php`, `config`, `routes`, `.env` | What `dev` watches |
 | `server.public` | `public` | The directory for static files used after no application route matches; `null` disables it |
 | `server.max_connections` | `512` | Total HTTP and upgraded connections per worker; at most `900` on the select backend |
@@ -259,6 +260,7 @@ It says that this worker answers, and asks nothing of the database. That is deli
 | `server.memory_limit` | `512M` | PHP's memory limit in each HTTP worker where php.ini sets none (`-1`); `0` leaves it |
 | `server.max_body` | `1048576` | The largest request body taken, in bytes |
 | `server.body_timeout` | `30` | Seconds a client has to send a body |
+| `server.response_timeout` | `30` | Seconds an answer may take, until its first byte and between any two parts of it; then the connection is closed and the request's `cancellation()` cancelled. See [Slow answers](deployment.md#slow-answers) |
 | `server.drain` | `5.0` | Seconds an HTTP worker has to finish in-flight requests on stop, reload or restart; unfinished requests at the limit are cut and counted in one warning per worker. Idle keep-alive connections do not count. Must be a finite number greater than zero |
 | `server.pid` | `storage/crab.pid` | The process id of a server in the background |
 | `server.log` | `storage/logs/server.log` | What a server in the background prints |

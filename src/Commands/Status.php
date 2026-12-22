@@ -72,6 +72,10 @@ final readonly class Status implements Command
                 $output->line();
             }
             $output->line($this->heading($files, $running, $now));
+            $left = $running['about']['left'] ?? [];
+            if ($left !== []) {
+                $output->line('  HTTP ALONE. NOT STARTED: ' . implode(', ', $left));
+            }
             $output->line();
             $output->table(self::rows($running['workers'] ?? [], $now), '  ');
             if (($running['about']['mode'] ?? null) === 'background') {

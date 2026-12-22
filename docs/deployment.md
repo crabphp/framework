@@ -9,10 +9,12 @@
     - [Services that cannot be made](#services-that-cannot-be-made)
     - [When the new code does not load](#when-the-new-code-does-not-load)
 - [Finishing requests on stop](#finishing-requests-on-stop)
+- [Slow answers](#slow-answers)
 - [How many workers](#how-many-workers)
 - [How many connections](#how-many-connections)
 - [Behind a proxy](#behind-a-proxy)
 - [The other processes](#the-other-processes)
+    - [HTTP alone](#http-alone)
 - [A deploy, start to finish](#a-deploy-start-to-finish)
 - [Storage elsewhere](#storage-elsewhere)
 - [A single executable](#a-single-executable)
@@ -260,6 +262,23 @@ The HTTP supervisor allows `server.drain` plus one second for cleanup, regardles
 
 Give your container or process manager enough termination time for the drain and process cleanup. Blocking PHP code holds the worker's event loop. If the worker cannot stop, its supervisor ends it and reports the group, process id and seconds allowed once. A worker blocked in PHP cannot count its connections, so that supervisor notice is the only record in that case.
 
+## Slow answers
+
+An answer has `server.response_timeout` seconds, 30 unless set, from when its request has arrived until its first byte, and again between any two parts of it. After that the connection is closed with nothing said, and the request's `cancellation()` is cancelled. An action that waits longer for a queue worker or another service needs more:
+
+```php
+// config/server.php
+'response_timeout' => 100,
+'drain' => 100,
+```
+
+```text
+# nginx
+proxy_read_timeout 110s;
+```
+
+Keep the waits in order, each longer than the one inside it: what the action waits, then `server.response_timeout`, then the proxy's own wait, which is 60 seconds in nginx unless set. The innermost then ends first, and the client gets an answer you wrote rather than the proxy's 502 or 504. `server.drain` is to be as long as well, or a deploy cuts such a request short.
+
 ## How many workers
 
 Start with one worker per CPU core; environment names such as `SERVER_WORKERS`, `APP_DEBUG` and `LOG_LEVEL` work only when your configuration files read them:
@@ -352,7 +371,7 @@ Name only the addresses of proxies you control; use your proxy's address if it i
 
 ## The other processes
 
-`start` runs, beside HTTP, the server of every plugin listed in `app.php` that has one: the queue's workers for `QueuePlugin`, the scheduler for `SchedulePlugin`, and any a package's plugin adds, such as the actors of [crabphp/actors](https://github.com/crabphp/actors) when the broadcast carrier is Redis. No cron or separate process manager is needed, and no setting switches them on: listing the plugin is what does.
+`start` runs, beside HTTP, the server of every plugin listed in `app.php` that has one: the queue's workers for `QueuePlugin`, the scheduler for `SchedulePlugin`, and any a package's plugin adds, such as the actors of [crabphp/actors](https://github.com/crabphp/actors) when the broadcast carrier is Redis. No cron or separate process manager is needed, and no setting switches them on: listing the plugin is what does. One setting switches all of them off, for a server that is to answer and do nothing by itself: see [HTTP alone](#http-alone).
 
 ```text
 $ php cua start
@@ -377,7 +396,25 @@ Each server running under `start` has an id: `http`, `queue`, `schedule`. They a
 
 `php cua queue:work` and `php cua schedule:work` still run a queue's workers or the scheduler on their own, for a machine that serves no HTTP. Keep them alive with systemd, Supervisor or containers and restart them after deployment; `reload` only covers what `start` runs.
 
-`--single` serves HTTP alone, as one process has room for nothing else. To add a server of your own to the list, a WebSocket server, a command of yours, or a program such as `npm run dev`, see [Service plugins](plugins.md#a-server-of-your-own-beside-http).
+### HTTP alone
+
+A second server on the same database may have to answer requests and leave the work to the first: a new version that runs beside the old one and takes no visitors yet, or a machine that only serves HTTP. Set `server.alone`:
+
+```php
+// config/server.php
+'alone' => env('SERVER_ALONE', false),
+```
+
+`start` then runs HTTP, with as many workers as ever, and nothing registered beside it. Jobs that its requests push stay in the queue for whoever works on it, and no task is run. As work that nobody does is easily forgotten, `start` and `status` both say it:
+
+```text
+In the background on http://127.0.0.1:8080, pid 4120, up 3h 12m
+  HTTP ALONE. NOT STARTED: queue, schedule
+```
+
+Take the setting away and `reload` to start them, or `restart` where a server is [kept across reloads](plugins.md#keeping-a-server-across-reloads). `queue:work`, `schedule:work` and every other command run when you type them, whatever the setting.
+
+`--single` serves HTTP alone too, as one process has room for nothing else. To add a server of your own to the list, a WebSocket server, a command of yours, or a program such as `npm run dev`, see [Service plugins](plugins.md#a-server-of-your-own-beside-http).
 
 To see all of it on one page, requests, the queue, scheduled tasks, workers and exceptions, install the `crabphp/clockwerk` package, a dashboard served by the application itself at `/clockwerk`.
 
