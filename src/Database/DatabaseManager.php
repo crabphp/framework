@@ -25,6 +25,8 @@ use Psr\Clock\ClockInterface;
  *     pool         the most connections each worker opens; 1 for SQLite, which allows one writer, and 10 otherwise
  *     timeout      seconds to wait for a connection when all are in use; 5
  *     migrations   the folder that holds this database's migration files
+ *     migrations_table  where the migrations that ran are kept; "migrations"
+ *     protected    refuse to drop its tables: migrate:fresh and migrate:rollback; false
  */
 final class DatabaseManager implements Migrators
 {
@@ -81,8 +83,10 @@ final class DatabaseManager implements Migrators
             $this->migrators[$name] = new Migrator(
                 $database,
                 $directory ?? [],
-                clock: $this->clock,
-                lockTimeout: $this->migrationLockTimeout,
+                $this->connections[$name]['migrations_table'] ?? 'migrations',
+                $this->clock,
+                $this->migrationLockTimeout,
+                (bool) ($this->connections[$name]['protected'] ?? false),
             );
         }
         return $this->migrators[$name];

@@ -33,6 +33,7 @@ final class Migrator implements MigratorContract
      * @param string $table The table that remembers which have run.
      * @param ClockInterface|null $clock Tells the time a migration ran and names new files; the real time when left out.
      * @param int $lockTimeout Whole seconds to wait for another migrator; zero does not wait.
+     * @param bool $protected Whether fresh() and rollback() are refused, for a database whose rows must stay.
      */
     public function __construct(
         private readonly Connection $connection,
@@ -40,6 +41,7 @@ final class Migrator implements MigratorContract
         private readonly string $table = 'migrations',
         private readonly ?ClockInterface $clock = null,
         private readonly int $lockTimeout = 60,
+        private readonly bool $protected = false,
     ) {
         if ($lockTimeout < 0) {
             throw new \InvalidArgumentException(
@@ -102,7 +104,17 @@ final class Migrator implements MigratorContract
 
     public function rollback(): array
     {
+        $this->assertNotProtected('take back migrations');
         return $this->locked(fn(Connection $connection): array => $this->rollbackMigrations($connection));
+    }
+
+    private function assertNotProtected(string $what): void
+    {
+        if ($this->protected) {
+            throw new DatabaseException(
+                "Refusing to {$what}: this database is protected. Take \"protected\" out of its settings, under \"database.connections\", if you mean to.",
+            );
+        }
     }
 
     /**
@@ -150,6 +162,7 @@ final class Migrator implements MigratorContract
 
     public function fresh(): array
     {
+        $this->assertNotProtected('drop every table');
         return $this->locked(function (Connection $connection): array {
             $this->assertLockHeld($connection);
             $grammar = SchemaGrammar::for($connection->driver());

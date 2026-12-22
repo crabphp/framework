@@ -1261,6 +1261,38 @@ final class MigratorTest extends TestCase
             PHP;
     }
 
+    public function testAConnectionNamesItsMigrationsTableAndIsProtected(): void
+    {
+        file_put_contents($this->directory . '/2026_01_01_000000_make_notes.php', "<?php return new class implements \\Crab\\Contracts\\Database\\Migration {
+                public function up(\\Crab\\Contracts\\Database\\Schema \$s): void { \$s->create('notes', fn(\$t) => \$t->id()); }
+                public function down(\\Crab\\Contracts\\Database\\Schema \$s): void { \$s->drop('notes'); }
+            };");
+        $settings = [
+            'dsn' => 'sqlite::memory:',
+            'migrations' => $this->directory,
+            'migrations_table' => 'crab_migrations',
+        ];
+        $app = new App(new Config(['database' => ['connections' => ['main' => [...$settings, 'protected' => true]]]]));
+        $app->register(DatabasePlugin::class);
+        $database = $app->container->get(\Crab\Contracts\Database\Database::class);
+        // Another framework's table of the same name is left alone.
+        $database->execute('create table migrations (migration text)');
+        $migrator = $app->container->get(\Crab\Contracts\Database\Migrator::class);
+
+        self::assertSame(['2026_01_01_000000_make_notes'], $migrator->run());
+        self::assertSame(1, $database->table('crab_migrations')->count());
+        foreach (['fresh', 'rollback'] as $drop) {
+            try {
+                $migrator->{$drop}();
+                self::fail("{$drop}() ran.");
+            } catch (\Crab\Database\DatabaseException $error) {
+                self::assertStringContainsString('protected', $error->getMessage());
+            }
+        }
+        self::assertSame(0, $database->table('notes')->count());
+        self::assertSame(0, $database->table('migrations')->count());
+    }
+
     public function testDifferentMigrationTablesUseDifferentMysqlLocks(): void
     {
         if (getenv('CRAB_TEST_MYSQL_DSN') === false) {

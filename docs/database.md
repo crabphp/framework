@@ -65,6 +65,8 @@ Each connection takes these keys:
 | `pool` | 10, or 1 for SQLite | The most connections each worker opens |
 | `timeout` | `5.0` | Seconds to wait for a free connection |
 | `migrations` | `database/migrations` for the default database, none for another | The folder that holds this database's migration files |
+| `migrations_table` | `migrations` | Where the migrations that ran are recorded |
+| `protected` | `false` | Refuse `migrate:fresh` and `migrate:rollback` |
 
 ### Several databases
 

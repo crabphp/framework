@@ -12,6 +12,7 @@
 - [Changing tables](#changing-tables)
 - [Moving data](#moving-data)
 - [MySQL and SQLite](#mysql-and-sqlite)
+- [A database you already have](#a-database-you-already-have)
 - [Several databases and packages](#several-databases-and-packages)
 
 ## Introduction
@@ -218,6 +219,18 @@ The same file runs on both; the schema is written for the database in use. Besid
 - **MySQL commits each change to a table as it is made.** A migration that fails halfway has done the first half. Keep each migration small, one change to one table where you can, so that a failure leaves little to tidy.
 
 SQLite checks foreign keys on the connections the plugin opens.
+
+## A database you already have
+
+To put Crab on a database another framework made, keep the two records of migrations apart, and protect the rows:
+
+```php
+// config/database.php, in the connection
+'migrations_table' => 'crab_migrations',    // Laravel's own is called "migrations"
+'protected' => true,                        // migrate:fresh and migrate:rollback are refused
+```
+
+Make the first migration the whole structure as it is, and have it do nothing where a table of it exists: a new machine and the tests get the tables, and the live database only the record.
 
 ## Several databases and packages
 
