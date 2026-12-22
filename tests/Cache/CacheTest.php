@@ -20,7 +20,10 @@ use Crab\Contracts\Database\Table;
 use Crab\Database\Database;
 use Crab\Database\DatabasePlugin;
 use Crab\Database\Schema;
+use Crab\Engine\Async\Async;
+use Crab\Engine\EventLoop;
 use Crab\Testing\FrozenClock;
+use Crab\Testing\WorkerHarness;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\SimpleCache\CacheInterface;
@@ -1531,5 +1534,97 @@ final class CacheTest extends TestCase
             pcntl_wtermsig($status),
             'The cache child timed out or was interrupted before completing.',
         );
+    }
+
+    public function testAFlexibleValueIsMadeOnceWhileFreshAndAgainOnceAged(): void
+    {
+        $cache = new Cache(new ArrayStore(), clock: $this->clock);
+        $made = 0;
+        $read = static function () use ($cache, &$made): int {
+            return $cache->flexible('stats', 60, 600, static function () use (&$made): int {
+                return ++$made;
+            });
+        };
+
+        self::assertSame([1, 1], [$read(), $read()]);
+        $this->clock->advance('60 seconds');
+        self::assertSame(1, $read(), 'The aged value is returned while the new one is made.');
+        self::assertSame(2, $read());
+        $cache->expire('stats');
+        self::assertSame([2, 3], [$read(), $read()]);
+        $this->clock->advance('600 seconds');
+        self::assertSame(4, $read(), 'Past its keep, the caller waits for a new one.');
+        $cache->delete('stats');
+        self::assertSame(5, $read());
+        $cache->clear();
+        self::assertSame(6, $read());
+    }
+
+    public function testAFlexibleValueStaysWhenMakingItAgainFails(): void
+    {
+        $cache = new Cache(new ArrayStore(), clock: $this->clock);
+        $cache->flexible('stats', 60, 600, static fn(): string => 'old');
+        $cache->expire('stats');
+        try {
+            $cache->flexible('stats', 60, 600, static fn(): never => throw new \RuntimeException('down'));
+            self::fail('Outside a worker the failure is the caller\'s.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('down', $error->getMessage());
+        }
+        self::assertSame('old', $cache->flexible('stats', 60, 600, static fn(): string => 'new'));
+        self::assertSame('new', $cache->get('stats'), 'The failed caller let go of the lock.');
+    }
+
+    public function testInAWorkerAnAgedFlexibleValueIsMadeOnceBehindTheAnswer(): void
+    {
+        $cache = new Cache(new ArrayStore());
+        $made = 0;
+        $seen = WorkerHarness::run([], static function () use ($cache, &$made): array {
+            $loop = EventLoop::current();
+            $make = static function () use ($loop, &$made): string {
+                $made++;
+                Async::sleep($loop, 0.01);
+                return 'new';
+            };
+            $cache->set('stats', 'old', 600);
+            $before = [$cache->flexible('stats', 60, 600, $make), $cache->flexible('stats', 60, 600, $make)];
+            $madeBefore = $made;
+            Async::sleep($loop, 0.05);
+            return [...$before, $madeBefore, $cache->flexible('stats', 60, 600, $make)];
+        });
+        self::assertSame(['old', 'old', 0, 'new'], $seen);
+        self::assertSame(1, $made);
+    }
+
+    public function testInAWorkerAFailedRefreshIsReportedAndTheOldValueReturned(): void
+    {
+        $cache = new Cache(new ArrayStore());
+        $seen = null;
+        try {
+            WorkerHarness::run([], static function () use ($cache, &$seen): void {
+                $cache->set('stats', 'old', 600);
+                $seen = $cache->flexible('stats', 60, 600, static fn(): never => throw new \RuntimeException('down'));
+                Async::sleep(EventLoop::current(), 0.02);
+            });
+            self::fail('The failure must reach the worker.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('down', $error->getMessage());
+        }
+        self::assertSame(['old', 'old'], [$seen, $cache->get('stats')]);
+    }
+
+    #[DataProvider('flexibleTimes')]
+    public function testAFlexibleValueIsKeptLongerThanItIsFresh(int $fresh, int $keep): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new Cache(new ArrayStore())->flexible('stats', $fresh, $keep, static fn(): int => 1);
+    }
+
+    /**
+     * @return array<string, array{int, int}>
+     */
+    public static function flexibleTimes(): array
+    {
+        return ['nothing fresh' => [0, 60], 'the same' => [60, 60], 'the other way' => [60, 30]];
     }
 }

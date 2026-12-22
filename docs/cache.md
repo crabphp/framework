@@ -6,6 +6,7 @@
     - [The database store](#the-database-store)
 - [Using the cache](#using-the-cache)
     - [Remembering a value](#remembering-a-value)
+    - [A value nobody waits for](#a-value-nobody-waits-for)
     - [Storing and reading](#storing-and-reading)
     - [Removing](#removing)
     - [Taking a value once](#taking-a-value-once)
@@ -105,6 +106,26 @@ $count = $cache->remember('users.count', 60, fn (): int => $db->table('users')->
 ```
 
 Two requests that miss at the same moment may both run the closure. That is fine for a value that is merely slow; where the work must not run twice, take a [lock](#locks).
+
+### A value nobody waits for
+
+With `remember()`, whoever comes first after the value expires waits for it to be made. For slow work on a busy page, `flexible()` returns the old value to everyone and makes the new one behind them:
+
+```php
+// Fresh for five minutes, and kept for a day.
+$stats = $cache->flexible('stats', 300, 86400, fn (): array => $this->reports->stats());
+```
+
+For the first five minutes the value is returned as it is. After that, until the day is over, the next caller still gets the old value at once, and one caller has it made again: in a worker in a task of its own, so its request is answered meanwhile. Only the very first call, and one that comes after a day without any, waits.
+
+The closure may still be running after its request was answered, so give it nothing that belongs to the request, such as a connection inside a transaction. Slow work that computes rather than waits holds up the worker's other requests wherever it runs; make such a value in a [scheduled task](scheduling.md) or a [job](queues.md).
+
+A refresh that fails is logged, the old value stays, and the next caller tries again. `expire()` has a value made again before its time, without anyone waiting:
+
+```php
+$cache->expire('stats');     // the next call returns the old value and has a new one made
+$cache->delete('stats');     // the next call waits for a new one
+```
 
 ### Storing and reading
 

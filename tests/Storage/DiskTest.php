@@ -230,6 +230,11 @@ final class DiskTest extends TestCase
             $expires,
             'image/png',
         ));
+        self::assertStringEndsWith('&upload=&sha256=ab12', $disk->temporaryUploadUrl(
+            'a.png',
+            $expires,
+            sha256: 'ab12',
+        ));
     }
 
     /**

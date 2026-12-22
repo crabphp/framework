@@ -99,7 +99,14 @@ interface Disk
      * time, so that its bytes need not pass through the application.
      *
      * @param string|null $type The media type the upload must declare in its Content-Type.
+     * @param string|null $sha256 The SHA-256 of the file, in hexadecimal, so that the disk refuses any other
+     *     bytes. How the client says it is the disk's: S3 reads it in base64 from x-amz-checksum-sha256.
      * @throws \LogicException When the disk cannot sign one, as a folder on this machine cannot.
      */
-    public function temporaryUploadUrl(string $path, \DateTimeInterface $expires, ?string $type = null): string;
+    public function temporaryUploadUrl(
+        string $path,
+        \DateTimeInterface $expires,
+        ?string $type = null,
+        ?string $sha256 = null,
+    ): string;
 }

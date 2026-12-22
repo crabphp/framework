@@ -194,8 +194,12 @@ final class LocalDisk implements Disk
         );
     }
 
-    public function temporaryUploadUrl(string $path, \DateTimeInterface $expires, ?string $type = null): string
-    {
+    public function temporaryUploadUrl(
+        string $path,
+        \DateTimeInterface $expires,
+        ?string $type = null,
+        ?string $sha256 = null,
+    ): string {
         throw new \LogicException(
             'A local disk cannot sign an upload URL: take the upload in an action, or keep the file on a disk that signs, such as S3.',
         );

@@ -282,7 +282,7 @@ final readonly class StartVideoUpload
 }
 ```
 
-The client must send the media type you named as its `Content-Type`, or the service refuses the upload. Your application chose the path, so the client cannot write anywhere else. Check that the file arrived with `file()` before you record it.
+The client must send the media type you named as its `Content-Type`, or the service refuses the upload. To accept one file and no other, give its SHA-256 as well, `sha256: $hash` in hexadecimal; the [S3 package](https://github.com/crabphp/s3) says which header the client then sends. Your application chose the path, so the client cannot write anywhere else. Check that the file arrived with `file()` before you record it.
 
 ## Paths
 

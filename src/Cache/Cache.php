@@ -7,6 +7,8 @@ namespace Crab\Cache;
 use Crab\Contracts\Cache\Cache as CacheContract;
 use Crab\Contracts\Cache\Lock as LockContract;
 use Crab\Contracts\Cache\Store;
+use Crab\Engine\Async\Task;
+use Crab\Engine\EventLoop;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -32,6 +34,18 @@ final readonly class Cache implements CacheContract
      */
     private const VALUES = 'value:';
     private const LOCKS = 'lock:';
+
+    /**
+     * Under a value's key while flexible() need not make it again. It is
+     * among the values, so clear() takes it too, and holds a colon, so no
+     * caller's key is the same.
+     */
+    private const FRESH = self::VALUES . 'fresh:';
+
+    /**
+     * Seconds one caller may take to refresh a value before another may try.
+     */
+    private const REFRESH = 300;
 
     /**
      * @param string $prefix Put before every key, to keep two applications apart in one store.
@@ -110,6 +124,67 @@ final readonly class Cache implements CacheContract
         }
         $value = $make();
         $this->set($key, $value, $ttl);
+        return $value;
+    }
+
+    public function flexible(string $key, int $fresh, int $keep, \Closure $make): mixed
+    {
+        if ($fresh < 1 || $keep <= $fresh) {
+            throw new \InvalidArgumentException(
+                "A flexible value is fresh for at least a second and kept for longer than that, not {$fresh} and {$keep} seconds.",
+            );
+        }
+        $entry = $this->store->get($this->key($key), $this->now());
+        if ($entry === null) {
+            return $this->renew($key, $fresh, $keep, $make);
+        }
+        if ($this->store->get($this->key($key, self::FRESH), $this->now()) === null) {
+            $this->refresh($key, $fresh, $keep, $make);
+        }
+        return unserialize($entry);
+    }
+
+    public function expire(string $key): void
+    {
+        $this->store->delete($this->key($key, self::FRESH));
+    }
+
+    /**
+     * Has the aged value made again, by one caller of all that find it aged.
+     */
+    private function refresh(string $key, int $fresh, int $keep, \Closure $make): void
+    {
+        $lock = $this->lock("flexible.{$key}", self::REFRESH);
+        if ($lock === null) {
+            return;
+        }
+        $work = function () use ($key, $fresh, $keep, $make, $lock): void {
+            try {
+                // Whoever held the lock before may have made it since this caller looked.
+                if ($this->store->get($this->key($key, self::FRESH), $this->now()) === null) {
+                    $this->renew($key, $fresh, $keep, $make);
+                }
+            } finally {
+                $lock->release();
+            }
+        };
+        if (\Fiber::getCurrent() === null) {
+            $work();
+            return;
+        }
+        $loop = EventLoop::current();
+        Task::spawn($loop, $work)->onComplete(static function (Task $task) use ($loop): void {
+            // Thrown from the loop, a failure reaches the worker's log.
+            $loop->defer(static fn(): mixed => $task->result());
+        });
+    }
+
+    private function renew(string $key, int $fresh, int $keep, \Closure $make): mixed
+    {
+        $value = $make();
+        $this->set($key, $value, $keep);
+        $now = $this->now();
+        $this->store->set($this->key($key, self::FRESH), '1', $now + $fresh);
         return $value;
     }
 

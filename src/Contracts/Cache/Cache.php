@@ -34,6 +34,36 @@ interface Cache extends CacheInterface
     public function remember(string $key, int|\DateInterval|null $ttl, \Closure $make): mixed;
 
     /**
+     * remember(), but nobody waits for a value that has aged. For $fresh
+     * seconds the value is returned as it is. After that, until $keep, the
+     * old value is still returned at once and one caller makes the new one:
+     * inside a worker after its own answer, in a task of its own, and
+     * elsewhere, as in a command, before this returns.
+     *
+     *     $stats = $cache->flexible('stats', 300, 86400, fn () => $this->count());
+     *
+     * Only the first call, and one after $keep, waits for $make. When a
+     * refresh fails the old value stays, the failure is thrown to the
+     * worker's log, and the next caller tries again. Work done in $make
+     * outlives the request, so it must not use what belongs to one.
+     *
+     * delete() makes the next call wait for a new value; expire() keeps the
+     * old one while it is made.
+     *
+     * @param int $fresh Seconds the value is fresh, at least 1.
+     * @param int $keep Seconds it may be returned at all, more than $fresh.
+     * @param \Closure(): mixed $make
+     * @throws \InvalidArgumentException When the times are not in that order.
+     */
+    public function flexible(string $key, int $fresh, int $keep, \Closure $make): mixed;
+
+    /**
+     * Marks a flexible() value as aged, so the next call returns it once
+     * more and has it made again.
+     */
+    public function expire(string $key): void;
+
+    /**
      * Sets the value only when the key holds none, as one step, so that
      * of several callers at once exactly one is told true.
      *

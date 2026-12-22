@@ -114,8 +114,17 @@ final class MemoryDisk implements Disk
         return $this->url($path) . '?expires=' . $expires->getTimestamp();
     }
 
-    public function temporaryUploadUrl(string $path, \DateTimeInterface $expires, ?string $type = null): string
-    {
-        return $this->temporaryUrl($path, $expires) . '&upload=' . rawurlencode($type ?? '');
+    public function temporaryUploadUrl(
+        string $path,
+        \DateTimeInterface $expires,
+        ?string $type = null,
+        ?string $sha256 = null,
+    ): string {
+        return (
+            $this->temporaryUrl($path, $expires)
+            . '&upload='
+            . rawurlencode($type ?? '')
+            . ($sha256 === null ? '' : "&sha256={$sha256}")
+        );
     }
 }

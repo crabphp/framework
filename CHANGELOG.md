@@ -6,6 +6,9 @@ Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor vers
 
 - **Running work at once:** `Crab\Contracts\Async\Async`, in every application, runs pieces of work at once in the worker and waits for them: `all()` for results under the same keys, `race()` for the first to finish, `map()` for many items with a limit at a time, `timeout()` for a deadline that throws `Contracts\Async\TimedOut`, and `sleep()`. Each piece gets a `Cancellation` of its own; the first failure cancels the rest, and nothing a call starts outlives it. Pass `$request->cancellation()` so the work stops when the client has gone. See [Concurrency](docs/async.md).
 
+- **A cached value nobody waits for:** `$cache->flexible('stats', 300, 86400, $make)` returns the value it has, however aged, and once it is past its fresh time has one caller make it again: in a worker, in a task of its own behind the answer. `expire()` marks a value as aged. A cache of your own that implements `Contracts\Cache\Cache` needs both methods. See [Cache](docs/cache.md#a-value-nobody-waits-for).
+- **An upload URL for one file:** `Disk::temporaryUploadUrl()` takes the file's SHA-256, `sha256: $hash`, so the storage refuses any other bytes; `crabphp/s3` signs it. A disk of your own that implements `Contracts\Storage\Disk` needs the argument.
+
 ## 0.7.8 — 2026-11-26
 
 A fix for encrypted connections on the poll loop, the default on PHP 8.6.
