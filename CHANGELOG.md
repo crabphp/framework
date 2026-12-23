@@ -2,7 +2,9 @@
 
 Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor version may break what an application writes; the entry says what to change.
 
-## Unreleased
+## 0.7.12 — 2026-12-24
+
+An idle server leaves the disk alone, and video from the public folder plays everywhere.
 
 - **Video from the public folder plays everywhere:** a file under `server.public` is sent in part to whoever asks for a range of it, with `206` and `Content-Range`, as Safari does before it plays a video; until now it was always sent whole. MP4, MP3, PDF and `.webmanifest` files have their own type.
 - **A killed server on macOS:** when a server in the foreground was killed outright, as by a process manager whose patience ended, the processes under it stayed halted on macOS and kept the port, so the server could not be started again. Listing them there runs `ps`, itself a new child each time, and the search for new ones never ended. Linux was not affected.
