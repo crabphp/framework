@@ -324,7 +324,7 @@ A program is run through the shell, so a pipeline or `a && b` works. When the se
 What a command or a program prints appears in the server's output with its id in front, `[vite] ready in 300 ms`. One that ends is started again. Registering an id a second time takes the place of the first, so your plugin, which comes after the framework's, can say what `queue` runs.
 
 > [!WARNING]
-> A server that listens on an address of its own cannot yet be run under `start --daemon` and reloaded: on `reload` only the HTTP socket is handed from the old server to the new. `start` refuses to start it there and says so. Keep it across reloads, as below, or run `start` in the foreground, kept alive by systemd or a container, where a restart replaces the whole process.
+> A server that listens on an address of its own cannot yet be reloaded: on `reload` only the HTTP socket is handed from the old server to the new. `start --daemon` refuses to start it and says so; in the foreground `start` serves it and says that `reload` cannot reach it. Keep it across reloads, as below, or run `start` in the foreground, kept alive by systemd or a container, where a restart replaces the whole process.
 
 #### Keeping a server across reloads
 
@@ -343,7 +343,7 @@ $servers->add('agent', static fn (): array => [
 ], grace: 30.0, reloads: false);
 ```
 
-Under `start --daemon` such a server runs in a process of its own beside the one that serves HTTP. `reload` gives HTTP and the other servers the new code and leaves this one running the code it started with; `restart` and `stop` end it with the rest. If it ends by itself it is started again, on the code as it is then. In the foreground, `SIGUSR1` replaces every worker but its own.
+Such a server runs in a process of its own beside the one that serves HTTP. `reload` gives HTTP and the other servers the new code and leaves this one running the code it started with; `restart` and `stop` end it with the rest. If it ends by itself it is started again, on the code as it is then.
 
 - **Changing what is kept takes a restart.** A `reload` whose code keeps other servers than the running one, or none, is refused and changes nothing. So is a `reload` to another `--address`.
 - **New code for it takes a restart too.** Make the server stop cleanly when `$cancellation` fires, or on `SIGTERM` for a command or a program, and resume what it had in hand when it starts again.

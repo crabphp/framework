@@ -2,6 +2,15 @@
 
 Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor version may break what an application writes; the entry says what to change.
 
+## Unreleased
+
+- **Reloading a server in the foreground:** `php cua reload` now gives new code to a server that Supervisor, systemd or a terminal runs with plain `php cua start`, as it does to one started with `--daemon`: no connection is refused, and the process the manager started stays the same. Restart once after upgrading. See [Under Supervisor](docs/deployment.md#under-supervisor).
+- **What changes for `start` in the foreground:** it is one process more, about 20 MB, writes `server.pid`, and refuses to start beside a running server of the same application; give a second one a `server.pid` of its own. `stop` finds it, and says that a process manager may start it again; `restart` leaves it to the manager. A server that cannot write to `storage/`, or that has one on an address of its own beside HTTP, serves as before and cannot be reloaded.
+- **A server that was killed leaves its port at once:** the processes under it notice within a twentieth of a second instead of two, and in the foreground end within about a second, whatever they were doing.
+- **A stale `server.pid` no longer stops `start`** when its number belongs to another process by now, as after the machine restarted.
+- **PHP's own options reach the server's processes:** `php -d opcache.jit=tracing cua start --daemon` was serving without them.
+- In the engine, `Keeper` takes a null log for its own output, `Generation::attach()` takes `yield:`, and `Runtime::onTurn()` calls back at each turn of the parent's loop.
+
 ## 0.7.10 — 2026-12-23
 
 Answers that may take longer than 30 seconds, and a server that only answers.

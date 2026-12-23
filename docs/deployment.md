@@ -4,6 +4,8 @@
 - [Running the server](#running-the-server)
     - [While developing](#while-developing)
     - [In a container](#in-a-container)
+    - [Under Supervisor](#under-supervisor)
+    - [Under systemd](#under-systemd)
     - [On a server you manage](#on-a-server-you-manage)
 - [Deploying new code](#deploying-new-code)
     - [Services that cannot be made](#services-that-cannot-be-made)
@@ -19,7 +21,7 @@
 - [Storage elsewhere](#storage-elsewhere)
 - [A single executable](#a-single-executable)
 - [Before going live](#before-going-live)
-- [How a background server holds together](#how-a-background-server-holds-together)
+- [How a server holds together](#how-a-server-holds-together)
 
 ## Introduction
 
@@ -31,7 +33,7 @@ This page covers the three ways to run Crab, how to deploy new code without drop
 
 ```sh
 php cua dev                  # while developing: restarts when a file is saved
-php cua start                # in the foreground, as it is
+php cua start                # in the foreground, for a process manager or a container
 php cua start --daemon       # in the background, returning once it is up
 ```
 
@@ -59,7 +61,7 @@ php cua start --daemon --port=8081  # another application, on 127.0.0.1:8081
 
 Set `server.watch` to other paths. `start` never watches, so a deploy that writes files does not restart a production server.
 
-`dev` and foreground `start` write no background PID file; stop them through their terminal job or the process manager that started them.
+`dev` and `start --single` cannot be reloaded, and `stop` does not find them; stop them where you started them.
 
 ### In a container
 
@@ -69,7 +71,9 @@ Run the server in the foreground and let the platform keep it alive:
 CMD ["php", "cua", "start", "--address=tcp://0.0.0.0:8080"]
 ```
 
-A container is replaced, not reloaded: a deploy starts new containers and stops the old ones, and the platform moves traffic between them. On SIGTERM the server gives its requests up to `server.drain` seconds to finish, then cuts remaining connections and stops.
+A container is replaced, not reloaded: a deploy starts new containers and stops the old ones, and the platform moves traffic between them. Where the code is a mounted folder instead, `docker exec <container> php cua reload` gives the server new code and leaves the container running. On SIGTERM the server gives its requests up to `server.drain` seconds to finish, then cuts remaining connections and stops. Give the platform longer than that before it kills the container: `docker stop` waits 10 seconds, Kubernetes 30.
+
+A container whose files cannot be written serves as well, but `reload` cannot reach it, since `storage/` is where it would find the server; `start` says so.
 
 Point the platform's health check at the [health path](configuration.md#a-health-check), `GET /up`, after asking for it with `withRouting(health: '/up')` in `app.php`.
 
@@ -114,9 +118,53 @@ Point the readiness probe at `GET /ready` and the liveness probe at `GET /up`. W
 
 Give the probe a short timeout of its own, a second or two. The database's `timeout` setting bounds connecting and waiting for a free connection; a query has no deadline of its own, so a database that accepts the connection and then hangs is caught by the probe's timeout.
 
+### Under Supervisor
+
+Have Supervisor keep `start`, and reload it from your deploy:
+
+```text
+; /etc/supervisor/conf.d/shop.conf
+[program:shop]
+command=php cua start
+directory=/srv/shop
+user=www-data
+autostart=true
+autorestart=true
+redirect_stderr=true
+stdout_logfile=/var/log/shop.log
+stopwaitsecs=20
+```
+
+```sh
+php cua reload               # as the same user, in the deploy script
+```
+
+`reload` gives the server the new code without refusing a connection, and Supervisor notices nothing: the process it started stays, with the same process id, and what the new code prints goes to the same log. A reload that cannot start leaves the old code serving, as [below](#deploying-new-code).
+
+- **Set `stopwaitsecs` above `server.drain`,** by a few seconds, or as long as your slowest job needs. Supervisor waits 10 seconds unless told, then kills the server; its workers then have one second left, and requests still running are cut. Nothing stays on the port, so the server Supervisor starts next can take it.
+- **Stop and restart it with Supervisor:** `supervisorctl stop shop`, `supervisorctl restart shop`. `php cua stop` stops the server too, but Supervisor starts it again at once, and the command reminds you. `php cua restart` is refused: it would start a second server beside the one Supervisor starts.
+- **When the server cannot go on,** because its processes died six times within a minute, it exits with a failure, and Supervisor starts it again.
+- **Keep one process:** `numprocs=1`. The server has workers of its own, `server.workers`.
+
+A server that was started before the framework could do this needs one `supervisorctl restart` first.
+
+### Under systemd
+
+```text
+[Service]
+WorkingDirectory=/srv/shop
+ExecStart=/usr/bin/php cua start
+ExecReload=/usr/bin/php cua reload
+KillMode=mixed
+TimeoutStopSec=20
+Restart=always
+```
+
+`systemctl reload shop` is then a deploy without a gap, and its output is in the journal. `KillMode=mixed` tells only the server to stop, which stops its workers in order, and ends whatever is left after `TimeoutStopSec`; set that above `server.drain`. Stop and restart it with `systemctl`.
+
 ### On a server you manage
 
-Choose the production settings and prepare the database in [A deploy, start to finish](#a-deploy-start-to-finish), then run it in the background:
+Choose the production settings and prepare the database in [A deploy, start to finish](#a-deploy-start-to-finish), then have a process manager keep it, as above, or run it in the background yourself:
 
 ```sh
 php cua start --daemon       # start
@@ -139,22 +187,11 @@ php cua stop --force          # cut requests and end the whole server now
 
 The process id is in `server.pid` (`storage/crab.pid`) and everything the server prints goes to `server.log` (`storage/logs/server.log`).
 
-With systemd:
-
-```text
-[Service]
-Type=forking
-PIDFile=/srv/app/storage/crab.pid
-WorkingDirectory=/srv/app
-ExecStart=/usr/bin/php cua start --daemon
-ExecReload=/usr/bin/php cua reload
-ExecStop=/usr/bin/php cua stop
-Restart=on-failure
-```
+Nothing starts a background server again when the machine restarts, or when the server gives up. A [process manager](#under-supervisor) does.
 
 ### What a server is doing
 
-`status` shows every server of the application that is running, in the background or the foreground, `queue:work` and `schedule:work` included:
+`status` shows every server of the application that is running, in the background or the foreground, `queue:work` and `schedule:work` included. It says when each was last reloaded:
 
 ```text
 $ php cua status
@@ -179,7 +216,7 @@ In the background on http://127.0.0.1:8080, pid 4120, up 3h 12m, reloaded 25m ag
 
 ## Deploying new code
 
-A running server holds the code it started with. `reload` is how new code goes live:
+A running server holds the code it started with. `reload` is how new code goes live, for a server in the foreground or the background:
 
 ```sh
 php cua reload
@@ -192,14 +229,18 @@ The server starts a new process, with the code and configuration as they are now
 - **It starts the server as it was started.** An `--address`, `--port` or `--workers` typed to `start` is kept by every `reload` and `restart` after it; one left to `server.address` or `server.workers` follows the configuration as it is now. Typing one to `reload` changes it without refusing a connection, and it is kept from then on:
 
 ```sh
-php cua start --daemon --workers=4   # four workers, whatever server.workers says
+php cua start --workers=4            # four workers, whatever server.workers says
 php cua reload                       # still four
 php cua reload --workers=8           # eight from now on, with no gap
 ```
 
 A new `--address` or `--port` is bound before the new process starts, and the old one lets the old address go when it stops.
 
-**After upgrading the framework, restart once.** `reload` gives the new code to a new server process, but the process that holds the socket and starts each one stays as it is for as long as the service runs, and keeps the framework it started with. Its fixes, and any change to how it talks to its server processes, apply only after `php cua restart` (with systemd, `systemctl restart`), at the cost of a short gap. Upgrading your own code or other packages needs only `reload`.
+**After upgrading the framework, restart once.** `reload` gives the new code to a new server process, but the process that holds the socket and starts each one stays as it is for as long as the service runs, and keeps the framework it started with. Its fixes, and any change to how it talks to its server processes, apply only after `php cua restart` (with a process manager, `supervisorctl restart` or `systemctl restart`), at the cost of a short gap. Upgrading your own code or other packages needs only `reload`.
+
+**Some servers cannot be reloaded,** and `start` says so when it starts them in the foreground: one with [a server on an address of its own](plugins.md#a-server-of-your-own-beside-http) beside HTTP, unless that is kept across reloads, and one that cannot write to `storage/`. Restart those for new code.
+
+One application runs one server: a second `start` is refused, in the foreground and the background alike. To run two beside each other, give each a `server.pid` and an address of its own.
 
 ### Services that cannot be made
 
@@ -229,7 +270,7 @@ php cua status
 # In the background on http://127.0.0.1:8080, pid 4120, up 2h 5m
 ```
 
-Every other command, `reload` among them, says why the application did not load and stops. The server in the background is not touched: it goes on serving the code it started with until you fix the files and `reload`, or `stop` it.
+Every other command, `reload` among them, says why the application did not load and stops. The running server is not touched: it goes on serving the code it started with until you fix the files and `reload`, or `stop` it.
 
 Without the application, `status` and `stop` cannot read `server.pid`, so they look in `storage/crab.pid`. When the setting puts the file elsewhere, give the path with `--pid`:
 
@@ -443,7 +484,7 @@ php cua migrate
 php cua reload
 ```
 
-Installation and migration must succeed before reload; `set -e` stops the script at a failed step. For the first deployment, use `php cua start --daemon` in place of `php cua reload`. The one command manages HTTP, queue and scheduler, so there are no separate services to restart. If you deliberately run workers separately, restart those services only after the preceding steps succeed.
+Installation and migration must succeed before reload; `set -e` stops the script at a failed step. For the first deployment, start the server in place of `php cua reload`, with `supervisorctl update`, `systemctl enable --now shop` or `php cua start --daemon`. The one command manages HTTP, queue and scheduler, so there are no separate services to restart. If you deliberately run workers separately, restart those services only after the preceding steps succeed.
 
 Run the migrations before the reload, and write them so that the old code still works on the new tables for the moment between the two: add a column in one deploy, start using it in the next.
 
@@ -505,7 +546,7 @@ An application can ship as one file that holds PHP and the application together:
 - `LOG_LEVEL=info` or `warning`, and a `log.path` you collect or rotate.
 - Choose `SERVER_WORKERS` explicitly; the skeleton starts with one for development.
 - List the plugins the application uses in `app.php`, and apply the database queue migration before starting. With more than one server, each runs the scheduler: mark tasks `onOneServer()`.
-- The `pcntl` and `posix` extensions, for workers and the background server.
+- The `pcntl` and `posix` extensions, for workers and `reload`.
 - Connections per worker within the loop's reach: at most 900 on `select`; beyond that PHP 8.6's `poll` loop or a native `server.loop`, and a raised descriptor limit, as in [How many connections](#how-many-connections).
 - OPcache on, with `opcache.enable_cli=1`: the server runs under PHP's command line.
 - The JIT on, with `opcache.jit=tracing` and a `opcache.jit_buffer_size` such as `64M`: about 12% more requests on a small JSON response. PHP 8.4 ships with `opcache.jit=disable`, which cannot be changed once PHP has started, so set it in `php.ini` or with `php -d opcache.jit=tracing cua start`.
@@ -514,7 +555,7 @@ An application can ship as one file that holds PHP and the application together:
 - `storage/` writable by the user the server runs as.
 - `php cua status --json` and `GET /up` in your monitoring.
 
-## How a background server holds together
+## How a server holds together
 
 ```text
 keeper            holds the listening socket; its process id is the server's and never changes
@@ -525,6 +566,7 @@ keeper            holds the listening socket; its process id is the server's and
    └─ worker
 ```
 
-- **The keeper** binds the address once and passes the socket to each server process it starts. It serves nothing and loads none of your code, so it never needs replacing. Restart it only after upgrading the framework itself.
-- **A server process that dies is started again** by the keeper, on the socket that never closed. Six deaths within a minute and the keeper gives up and stops. The held server is looked after the same way, and `status` lists it as `kept across reloads`.
+- **The keeper** binds the address once and passes the socket to each server process it starts. It serves nothing and loads none of your code, so it never needs replacing. Restart it only after upgrading the framework itself. In the foreground it is the process you or your process manager started, and it takes about 20 MB. `dev`, `--single` and a server that cannot be reloaded have none.
+- **A server process that dies is started again** by the keeper, on the socket that never closed. Six deaths within a minute and the keeper gives up and exits with a failure. The held server is looked after the same way, and `status` lists it as `kept across reloads`.
+- **When the keeper itself is killed,** its server processes notice at once and stop. In the background they finish their requests first. In the foreground they have one second, since whatever kept the server starts another right away, and that one waits up to three seconds for the address.
 - **The new process starts in the directory `reload` was run from.** Deploying into a new release folder and reloading from there works, as long as `storage/` is shared between the folders, since the process id file is how `reload` finds the server; see [Storage elsewhere](#storage-elsewhere).

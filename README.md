@@ -1017,7 +1017,7 @@ Keep one `schedule:work` running and no cron entry is needed. With their plugins
 
 ~~~sh
 php cua dev                  # while developing: restarts when a file is saved; Ctrl-C stops it
-php cua start                # in the foreground, as it is: for a container
+php cua start                # in the foreground: for Supervisor, systemd or a container
 php cua start --daemon       # in the background, returning once it is up: for a machine you deploy to
 ~~~
 
@@ -1029,7 +1029,7 @@ php cua start --daemon       # in the background, returning once it is up: for a
 
 When the code does not load, the server stays down and the error stays on the screen; saving a fix starts it again. Files are checked a few times a second by their time and size, so no extension is needed. Options given to PHP itself (`php -d ...`) are not passed on to the child.
 
-`start` never watches, in the foreground or the background, so nothing restarts by itself in production; a server in the background is given new code with `reload`.
+`start` never watches, in the foreground or the background, so nothing restarts by itself in production; a running server is given new code with `reload`.
 
 ### In production
 
@@ -1063,9 +1063,9 @@ keeper            holds the listening socket; its process id is the server's and
 
 Things to know:
 
-- A server in the foreground is not controlled by these commands. Under Docker, or systemd with `Type=simple`, run `php cua start` and let the manager restart it; a container is replaced, not reloaded.
-- For systemd with reloads, use the background server: `Type=forking`, `PIDFile=` the `server.pid` path, `ExecStart=php cua start --daemon`, `ExecReload=php cua reload`, `ExecStop=php cua stop`.
-- Running in the background needs PHP's `pcntl` and `posix` extensions, and so Linux or macOS.
+- Under Supervisor, or systemd with its default `Type=`, keep `php cua start` in the foreground and deploy with `php cua reload`: the process the manager started stays. Stop and restart it with the manager. See [Under Supervisor](docs/deployment.md#under-supervisor).
+- A container is replaced, not reloaded.
+- Running in the background, and `reload`, need PHP's `pcntl` and `posix` extensions, and so Linux or macOS.
 - The server has no TLS. Put it behind a proxy that does.
 - Sending the server SIGUSR1 replaces its workers one at a time with the code it already has. It does not load new code; `reload` does.
 
@@ -1077,7 +1077,7 @@ Things to know:
 | --- | --- |
 | `dev` | Serves the application while developing, restarting it when a file is saved; see [Running the server](#running-the-server). |
 | `start` | Serves the application, for production; see [Running the server](#running-the-server). |
-| `stop`, `reload`, `restart` | Control a server running in the background. |
+| `reload`, `stop`, `restart` | Give the running server new code; stop or restart it. |
 | `status` | Shows the servers that are running, their workers and what each has handled. |
 | `route:list` | Lists the registered routes, each with its action and the middleware around it. |
 | `make:middleware` | Writes a new middleware class in `app/Http/`. |

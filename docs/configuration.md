@@ -262,7 +262,7 @@ It says that this worker answers, and asks nothing of the database. That is deli
 | `server.body_timeout` | `30` | Seconds a client has to send a body |
 | `server.response_timeout` | `30` | Seconds an answer may take, until its first byte and between any two parts of it; then the connection is closed and the request's `cancellation()` cancelled. See [Slow answers](deployment.md#slow-answers) |
 | `server.drain` | `5.0` | Seconds an HTTP worker has to finish in-flight requests on stop, reload or restart; unfinished requests at the limit are cut and counted in one warning per worker. Idle keep-alive connections do not count. Must be a finite number greater than zero |
-| `server.pid` | `storage/crab.pid` | The process id of a server in the background |
+| `server.pid` | `storage/crab.pid` | The process id of the running server |
 | `server.log` | `storage/logs/server.log` | What a server in the background prints |
 
 Each component lists its own settings on its page. [Broadcasting](broadcasting.md#configuration) lists `broadcast.carrier` and channel limits; choose Redis when multiple processes send updates. [WebSockets](websockets.md#configuration) lists the socket limits; when socket routes are declared, `websocket.max_connections` must not exceed `server.max_connections`.

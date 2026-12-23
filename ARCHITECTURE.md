@@ -222,12 +222,12 @@ One class, the glue's `Server`, runs the application's HTTP server and controls 
 | Way | Command | For |
 | --- | --- | --- |
 | Watched | `dev` | Development: a launcher runs `start` as a child and starts it again when a source file changes |
-| Foreground | `start` | Containers and process managers that keep a process in the foreground |
-| Background | `start --daemon`, then `status`, `reload`, `restart`, `stop` | A machine you deploy to |
+| Foreground | `start`, then `status`, `reload` | Containers and process managers that keep a process in the foreground |
+| Background | `start --daemon`, then `status`, `reload`, `restart`, `stop` | A machine you deploy to without a process manager |
 
 Watching is a command of its own, not a flag or a default of `start`, so that a production server never restarts because a deploy wrote files, and the command typed all day while developing takes no options. `start` pairs with `stop`, `restart`, `reload` and `status`.
 
-A server in the background is three levels of process:
+A server is three levels of process, in the background and the foreground alike:
 
 ~~~mermaid
 flowchart TD
@@ -248,8 +248,10 @@ flowchart TD
 - **The keeper is what makes the overlap exact.** It binds the address once and passes the socket to each generation it starts, so the old and the new accept from one queue and no connection is left without a taker. It serves nothing and loads nothing new, so it never needs replacing itself, and what a generation opens is never inherited by the next.
 - **A reload is all or nothing.** The keeper retires the old generation only when the new one reports that every worker accepts connections; otherwise it ends the new one and says why. A generation that dies by itself is started again.
 - **Starting is not done until it works.** `start --daemon` and `reload` return when connections are accepted, or fail with the reason, so a deploy script can trust the exit status.
-- **What a deploy must not cut short is held apart.** Servers registered with `reloads: false` run in a second generation the keeper starts after the first (`start --generation --held`), which runs them and no HTTP. A reload leaves it on its old code; it is revived like the other when it dies, and ended only with the service. The launcher tells the keeper the names it holds, so the keeper still loads no application code; a reload whose code holds other names, or that moves the address, is refused, since only a restart may change the held generation. In the foreground the same servers are worker groups that `SIGUSR1` skips.
-- A background server writes its process id to `server.pid` and what it prints to `server.log`. A foreground server writes neither and is controlled by whatever started it.
+- **What a deploy must not cut short is held apart.** Servers registered with `reloads: false` run in a second generation the keeper starts after the first (`start --generation --held`), which runs them and no HTTP. A reload leaves it on its old code; it is revived like the other when it dies, and ended only with the service. The launcher tells the keeper the names it holds, so the keeper still loads no application code; a reload whose code holds other names, or that moves the address, is refused, since only a restart may change the held generation.
+- **In the foreground the keeper is the process that was started.** It and its generations print to its own output, and whatever started it sees one process that stays. It is stopped and restarted there: `restart` is refused, since the manager would start another beside it. When the keeper is killed, its generations end everything under them within a second and the next keeper waits for that, since every descendant has the listening socket and PHP cannot close it there.
+- **Some servers have no keeper:** `dev`'s child, `--single`, one with a listener of its own beside HTTP, and one that cannot write to its storage folder. They serve as one runtime and cannot be reloaded.
+- A server writes its process id to `server.pid`. In the background, what it prints goes to `server.log`.
 
 ## Extension points
 
