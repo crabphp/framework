@@ -23,6 +23,7 @@ final class Runtime
      * @var array<int, \Closure>
      */
     private array $onSignal = [];
+    private ?\Closure $onTurn = null;
     private ?string $statsDirectory = null;
     /**
      * @var array<string, mixed>
@@ -99,6 +100,20 @@ final class Runtime
     }
 
     /**
+     * Calls back about twenty times a second in the process that called
+     * run(), from its start until its last worker has gone. It is for what
+     * no signal announces, and must be quick.
+     */
+    public function onTurn(callable $callback): self
+    {
+        if ($this->running) {
+            throw new \LogicException('Say what to do at every turn before startup.');
+        }
+        $this->onTurn = $callback(...);
+        return $this;
+    }
+
+    /**
      * Keeps a file in the directory saying how the server is doing: its
      * workers, their state and what they have counted, rewritten about
      * once a second and removed when it stops; see StatsFile. $about is
@@ -114,6 +129,16 @@ final class Runtime
         $this->statsDirectory = $directory;
         $this->about = $about;
         return $this;
+    }
+
+    /**
+     * The groups configured, by name.
+     *
+     * @return array<string, Crab>
+     */
+    public function groups(): array
+    {
+        return $this->groups;
     }
 
     public function run(bool $singleProcess = false): void
@@ -171,6 +196,12 @@ final class Runtime
                         $onReady();
                     });
                 }
+                if ($this->onTurn !== null) {
+                    $onTurn = $this->onTurn;
+                    $driver->unreference($driver->repeat(0.05, static function () use ($onTurn): void {
+                        $onTurn();
+                    }));
+                }
                 if (extension_loaded('pcntl')) {
                     foreach ($this->onSignal as $signal => $callback) {
                         $driver->onSignal($signal, static function () use ($callback): void {
@@ -187,6 +218,7 @@ final class Runtime
                     onReady: $this->onReady,
                     onSignal: $this->onSignal,
                     statsFile: $statsFile,
+                    onTurn: $this->onTurn,
                 );
             }
             $this->runner->run();

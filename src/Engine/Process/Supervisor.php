@@ -61,6 +61,7 @@ final class Supervisor
         private readonly ?\Closure $onReady = null,
         private readonly array $onSignal = [],
         private readonly ?StatsFile $statsFile = null,
+        private readonly ?\Closure $onTurn = null,
     ) {
         foreach ($groups as $name => $group) {
             for ($index = 0; $index < $group->workers; ++$index) {
@@ -243,6 +244,9 @@ final class Supervisor
             $this->stop();
         }
         $this->readMessages();
+        if ($this->onTurn !== null) {
+            ($this->onTurn)();
+        }
         foreach (array_keys($this->pendingSignals) as $signal) {
             unset($this->pendingSignals[$signal]);
             try {

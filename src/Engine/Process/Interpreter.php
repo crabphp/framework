@@ -31,4 +31,31 @@ final class Interpreter
     {
         return self::selfContained() ? [] : [PHP_BINARY];
     }
+
+    /**
+     * The options PHP itself was given before the script, as in
+     * `php -d opcache.jit=tracing cua start`: the settings of this process,
+     * which one started in its place is to have too. From /proc where the
+     * system has it, otherwise from ps, which cannot tell a space inside an
+     * option from one between two.
+     *
+     * @return list<string>
+     */
+    public static function options(): array
+    {
+        $script = $_SERVER['argv'][0] ?? null;
+        if (self::selfContained() || !is_string($script)) {
+            return [];
+        }
+        $line = @file_get_contents('/proc/self/cmdline');
+        if (is_string($line) && $line !== '') {
+            $words = explode("\0", rtrim($line, "\0"));
+        } elseif (function_exists('exec')) {
+            $words = explode(' ', trim((string) @exec('ps -ww -o command= -p ' . getmypid() . ' 2>/dev/null')));
+        } else {
+            return [];
+        }
+        $position = array_search($script, $words, true);
+        return $position === false ? [] : array_slice($words, 1, max(0, $position - 1));
+    }
 }

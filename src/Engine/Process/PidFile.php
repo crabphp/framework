@@ -93,6 +93,35 @@ final readonly class PidFile
     }
 
     /**
+     * Whether a live process of this id is not the keeper that wrote the
+     * file, but one started at another time that was given its number.
+     */
+    public function stale(int $pid): bool
+    {
+        try {
+            $this->verify($pid);
+            return false;
+        } catch (\RuntimeException) {
+            return true;
+        }
+    }
+
+    /**
+     * Whether server processes of the keeper that wrote the file last are
+     * still running, as they are for a moment after it was killed.
+     */
+    public function occupied(): bool
+    {
+        $state = json_decode((string) @file_get_contents($this->path . '.state'), true);
+        foreach (is_array($state) ? (array) ($state['generations'] ?? []) : [] as $generation) {
+            if (is_int($generation['pid'] ?? null) && self::running($generation['pid'])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * When the keeper of this pid started, as it recorded; null when the
      * state it keeps beside the file is missing or names another process.
      */

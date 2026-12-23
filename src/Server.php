@@ -12,6 +12,7 @@ use Crab\Engine\Process\Interpreter;
 use Crab\Engine\Process\Keeper;
 use Crab\Engine\Process\KeeperClient;
 use Crab\Engine\Process\PidFile;
+use Crab\Engine\Process\ProcessGroup;
 use Crab\Engine\Runtime;
 
 /**
@@ -521,7 +522,7 @@ final class Server
         $status = proc_get_status($program);
         if ($status['running'] && function_exists('posix_kill')) {
             // The shell does not pass a signal on: its descendants are signalled, deepest first.
-            foreach (ProgramWorker::descendants($status['pid']) as $pid) {
+            foreach (ProcessGroup::descendants($status['pid']) as $pid) {
                 @posix_kill($pid, 15);
             }
         }

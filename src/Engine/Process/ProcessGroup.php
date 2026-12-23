@@ -10,6 +10,7 @@ namespace Crab\Engine\Process;
  * program; macOS has none, but always has perl, which can do the same.
  *
  * Subprocess and Process use it; a caller may ask whether groups are possible.
+ * What has left the group is found by descent instead; see descendants().
  */
 final class ProcessGroup
 {
@@ -52,5 +53,67 @@ final class ProcessGroup
             return ['/usr/bin/perl', '-e', self::PERL, '--'];
         }
         return false;
+    }
+
+    /**
+     * Descendants sampled at shutdown, deepest first so their parents
+     * cannot exit before they receive TERM. Nothing is kept for later.
+     *
+     * @return list<int>
+     */
+    public static function descendants(int $pid): array
+    {
+        $children = [];
+        if (PHP_OS_FAMILY === 'Linux') {
+            foreach (glob('/proc/[0-9]*/stat') ?: [] as $file) {
+                $stat = @file_get_contents($file);
+                $end = $stat === false ? false : strrpos($stat, ')');
+                if ($end === false) {
+                    continue;
+                }
+                // The command name may itself contain spaces or parentheses.
+                $fields = explode(' ', trim(substr($stat, $end + 2)));
+                if (isset($fields[1])) {
+                    $children[(int) $fields[1]][] = (int) basename(dirname($file));
+                }
+            }
+        } elseif (function_exists('exec')) {
+            @exec('ps -axo pid=,ppid= 2>/dev/null', $lines, $status);
+            if ($status === 0) {
+                foreach ($lines as $line) {
+                    $fields = preg_split('/\s+/', trim($line));
+                    if (count($fields) === 2) {
+                        $children[(int) $fields[1]][] = (int) $fields[0];
+                    }
+                }
+            }
+        }
+        $descendants = $children[$pid] ?? [];
+        // Walking breadth first and reversing puts every child before its parent.
+        for ($index = 0; $index < count($descendants); ++$index) {
+            array_push($descendants, ...$children[$descendants[$index]] ?? []);
+        }
+        return array_reverse($descendants);
+    }
+
+    /**
+     * Ends every process under this one, at once and whatever group it is
+     * in. They are all halted first, looking again until none is new: one
+     * that forks while the others are being ended would leave a child that
+     * nobody finds any more, with every file and socket it was given.
+     */
+    public static function endDescendants(int $pid): void
+    {
+        $halted = [];
+        do {
+            $new = array_diff(self::descendants($pid), $halted);
+            foreach ($new as $process) {
+                posix_kill($process, SIGSTOP);
+            }
+            $halted = [...$halted, ...$new];
+        } while ($new !== []);
+        foreach ($halted as $process) {
+            posix_kill($process, SIGKILL);
+        }
     }
 }

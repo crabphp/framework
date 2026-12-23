@@ -8,6 +8,7 @@ use Crab\Engine\Async\Async;
 use Crab\Engine\Async\Cancellation;
 use Crab\Engine\Async\CancelledException;
 use Crab\Engine\Process\Interpreter;
+use Crab\Engine\Process\ProcessGroup;
 use Crab\Engine\Process\Worker;
 
 /**
@@ -115,7 +116,7 @@ final class ProgramWorker
                 // program says: one that cannot finish writing cannot finish.
                 // A shell does not forward TERM. Signal its current tree,
                 // children before parents, then the shell itself.
-                foreach (self::descendants($group) as $pid) {
+                foreach (ProcessGroup::descendants($group) as $pid) {
                     @posix_kill($pid, SIGTERM);
                 }
                 @posix_kill($group, SIGTERM);
@@ -186,46 +187,5 @@ final class ProgramWorker
             $words[] = $word;
         }
         return $words;
-    }
-
-    /**
-     * Descendants sampled at shutdown, deepest first so their parents
-     * cannot exit before they receive TERM. Nothing is kept for later.
-     *
-     * @return list<int>
-     */
-    public static function descendants(int $pid): array
-    {
-        $children = [];
-        if (PHP_OS_FAMILY === 'Linux') {
-            foreach (glob('/proc/[0-9]*/stat') ?: [] as $file) {
-                $stat = @file_get_contents($file);
-                $end = $stat === false ? false : strrpos($stat, ')');
-                if ($end === false) {
-                    continue;
-                }
-                // The command name may itself contain spaces or parentheses.
-                $fields = explode(' ', trim(substr($stat, $end + 2)));
-                if (isset($fields[1])) {
-                    $children[(int) $fields[1]][] = (int) basename(dirname($file));
-                }
-            }
-        } elseif (function_exists('exec')) {
-            @exec('ps -axo pid=,ppid= 2>/dev/null', $lines, $status);
-            if ($status === 0) {
-                foreach ($lines as $line) {
-                    $fields = preg_split('/\s+/', trim($line));
-                    if (count($fields) === 2) {
-                        $children[(int) $fields[1]][] = (int) $fields[0];
-                    }
-                }
-            }
-        }
-        $descendants = $children[$pid] ?? [];
-        // Walking breadth first and reversing puts every child before its parent.
-        for ($index = 0; $index < count($descendants); ++$index) {
-            array_push($descendants, ...$children[$descendants[$index]] ?? []);
-        }
-        return array_reverse($descendants);
     }
 }

@@ -20,6 +20,10 @@ use Crab\Engine\Network\Listener;
  * can outlive every deploy: its process id is the service's. A generation
  * that ends by itself is started again, a few times.
  *
+ * It runs in the background, printing to a log, or in the foreground under
+ * whatever started it, where it and its generations print to its own
+ * standard output and error.
+ *
  * A replacement is asked for by another process: it writes a request
  * beside the process id file and sends the keeper SIGUSR2; request() does
  * both and waits for the answer.
@@ -39,6 +43,11 @@ final class Keeper
      * The descriptor a generation reports to the keeper on.
      */
     public const REPORT = 4;
+    /**
+     * Seconds the server processes of a keeper that was killed are waited
+     * for before their address is given up as taken; see Generation::attach().
+     */
+    private const LEFT = 3.0;
 
     /**
      * @var resource|null
@@ -105,13 +114,13 @@ final class Keeper
     private float $started = 0.0;
 
     /**
-     * @param string $log The file generations print to.
+     * @param string|null $log The file generations print to; null for this process's own output.
      * @param float $startTimeout Seconds a generation has to accept connections.
      * @param float $stopTimeout Seconds a generation has to finish its requests before it is ended outright.
      */
     public function __construct(
         private readonly PidFile $pidFile,
-        private readonly string $log,
+        private readonly ?string $log,
         private readonly float $startTimeout = 20.0,
         private readonly float $stopTimeout = 15.0,
     ) {}
@@ -130,9 +139,9 @@ final class Keeper
     public function run(string $address, array $command, string $directory, \Closure $ready, ?array $held = null): int
     {
         if (!extension_loaded('pcntl') || !extension_loaded('posix')) {
-            throw new \RuntimeException('Keeping a server in the background needs PHP\'s pcntl and posix extensions.');
+            throw new \RuntimeException('Keeping a server needs PHP\'s pcntl and posix extensions.');
         }
-        $this->socket = Listener::bind($address);
+        $this->socket = $this->bind($address);
         $this->address = $address;
         $this->command = $command;
         $this->directory = $directory;
@@ -221,6 +230,30 @@ final class Keeper
             $this->log('Stopped.');
         }
         return $status;
+    }
+
+    /**
+     * Binds the address, waiting a moment for the server processes of a
+     * keeper that was killed to let go of it: a process manager starts
+     * another within milliseconds.
+     *
+     * @return resource
+     */
+    private function bind(string $address): mixed
+    {
+        $until = microtime(true) + self::LEFT;
+        while (true) {
+            // Asked first: those that end in between leave the next try to succeed.
+            $occupied = $this->pidFile->occupied();
+            try {
+                return Listener::bind($address);
+            } catch (\RuntimeException $error) {
+                if (!$occupied || microtime(true) > $until) {
+                    throw $error;
+                }
+            }
+            usleep(50_000);
+        }
     }
 
     /**
@@ -496,12 +529,19 @@ final class Keeper
     {
         $descriptors = [
             0 => ['file', '/dev/null', 'r'],
-            1 => ['file', $this->log, 'a'],
-            2 => ['file', $this->log, 'a'],
             self::SOCKET => $socket,
             self::REPORT => ['pipe', 'w'],
         ];
-        $process = @proc_open([...Interpreter::prefix(), ...$command], $descriptors, $pipes, $directory);
+        if ($this->log !== null) {
+            // Otherwise left out, so that it inherits this process's own.
+            $descriptors[1] = $descriptors[2] = ['file', $this->log, 'a'];
+        }
+        $process = @proc_open(
+            [...Interpreter::prefix(), ...Interpreter::options(), ...$command],
+            $descriptors,
+            $pipes,
+            $directory,
+        );
         if ($process === false) {
             throw new \RuntimeException('Could not start a PHP process for the server.');
         }
@@ -525,6 +565,8 @@ final class Keeper
         $deadline = microtime(true) + $this->startTimeout;
         $buffer = '';
         $result = null;
+        // What failed first on the way, where the generation tells; see Generation::tellFailures().
+        $cause = null;
         while ($result === null) {
             $this->collectRetiring();
             if ($this->stopping) {
@@ -535,6 +577,11 @@ final class Keeper
             $end = strpos($buffer, "\n");
             if ($end !== false) {
                 $report = json_decode(substr($buffer, 0, $end), true);
+                $buffer = substr($buffer, $end + 1);
+                if (is_array($report) && $report[0] === null) {
+                    $cause ??= (string) $report[1];
+                    continue;
+                }
                 $result = is_array($report)
                     ? [(bool) $report[0], (string) $report[1]]
                     : [false, 'It sent a report that could not be read.'];
@@ -548,6 +595,9 @@ final class Keeper
         }
         fclose($generation['report']);
         $generation['report'] = null;
+        if (!$result[0] && $cause !== null) {
+            $result[1] .= "\n  {$cause}";
+        }
         return $result;
     }
 
@@ -638,6 +688,11 @@ final class Keeper
 
     private function log(string $line): void
     {
-        @file_put_contents($this->log, date('c') . ' [keeper ' . getmypid() . '] ' . $line . "\n", FILE_APPEND);
+        // Opened each time: the process may have been given other standard streams since it started.
+        @file_put_contents(
+            $this->log ?? 'php://stderr',
+            date('c') . ' [keeper ' . getmypid() . '] ' . $line . "\n",
+            FILE_APPEND,
+        );
     }
 }

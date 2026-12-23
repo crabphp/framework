@@ -136,7 +136,8 @@ final readonly class KeeperClient
         if ($ownsGroup) {
             $this->waitForGroup($pid, max(0.0, $deadline - microtime(true)));
         }
-        if (!$ownsGroup) {
+        // A keeper that answered has ended what it started, whoever's session it is in.
+        if (!$ownsGroup && !$stopped) {
             $collected = PidFile::zombie($pid) ? ' It has ended and is waiting to be collected by its parent.' : '';
             throw new \RuntimeException(
                 "Ended only the keeper, pid {$pid}, because it did not lead its own session.{$collected} Its workers may still be running and are not this command's to signal. Whatever started the server must end them.",
