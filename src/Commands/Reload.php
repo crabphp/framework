@@ -19,7 +19,7 @@ final readonly class Reload implements Command
     public function description(): string
     {
         return <<<'TEXT'
-            Give the server in the background new code, without refusing a connection
+            Give the running server new code, without refusing a connection
 
             Options:
               --address=tcp://127.0.0.1:8080   Where to listen; default as the server was started
@@ -33,6 +33,8 @@ final readonly class Reload implements Command
 
             An --address, --port or --workers given to `start`, or to an earlier reload, is kept;
             one left to "server.address" or "server.workers" follows it as it is now.
+            It works for `start` in the foreground, as under Supervisor, whose process stays
+            the same, and in the background.
             TEXT;
     }
 

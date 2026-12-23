@@ -287,7 +287,7 @@ final class ServerTest extends TestCase
     {
         self::assertSame([1, "No server is running.\n"], $this->cua('status'));
         self::assertSame([0, "No server is running in the background.\n"], $this->cua('stop'));
-        self::assertStringContainsString('No server is running in the background to reload', $this->cua('reload')[1]);
+        self::assertStringContainsString('No server is running to reload', $this->cua('reload')[1]);
 
         [$status, $output] = $this->cua('start', '--daemon', "--address={$this->address}", '--workers=2');
         self::assertSame(0, $status, $output);
@@ -328,7 +328,7 @@ final class ServerTest extends TestCase
         [$status, $output] = $this->cua('start', '-d', "--address={$this->address}");
         self::assertSame([
             1,
-            "A server is already running in the background, pid {$pid}. Use `reload` to give it new code, or `stop` to end it.\n",
+            "A server is already running in the background, pid {$pid}. Use `reload` to give it new code, or `stop` to end it. To run another beside it, give that one a \"server.pid\" and an address of its own.\n",
         ], [$status, $output]);
         [$status, $output] = $this->cua('start', "--address={$this->address}", '--single');
         self::assertSame(1, $status, 'A second server in the foreground cannot take the address by accident.');
@@ -1672,7 +1672,7 @@ final class ServerTest extends TestCase
         [$status, $output] = $this->cua('reload');
         self::assertSame(1, $status);
         self::assertStringStartsWith('The application cannot be loaded: ParseError: ', $output);
-        self::assertStringContainsString('A server running in the background is not affected', $output);
+        self::assertStringContainsString('A server that is running is not affected', $output);
         self::assertSame([$pid, 'one'], [$this->pid(), $this->get()]);
 
         [$status, $output] = $this->cua('status');

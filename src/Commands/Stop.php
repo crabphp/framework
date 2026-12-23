@@ -10,7 +10,7 @@ use Crab\Contracts\Console\Output;
 use Crab\ServerFiles;
 
 /**
- * Stops the server in the background. It needs only the files the server
+ * Stops the running server. It needs only the files the server
  * keeps, and runs when the application cannot be loaded; see Cua.
  */
 final readonly class Stop implements Command
@@ -22,7 +22,7 @@ final readonly class Stop implements Command
     public function description(): string
     {
         return <<<'TEXT'
-            Stop the server running in the background
+            Stop the running server
 
             Options:
               --timeout=15             Graceful wait in seconds; if omitted, read from the running server
@@ -30,20 +30,31 @@ final readonly class Stop implements Command
               --pid=storage/crab.pid   The server whose process id file this is; default "server.pid"
 
             It runs when the application cannot be loaded, as after a deploy of broken
-            code, from the files the server keeps in storage/.
+            code, from the files the server keeps in storage/. A server in the foreground
+            stops too, but a process manager that keeps it, such as Supervisor, may start
+            it again at once: stop it there.
             TEXT;
     }
 
     public function handle(Input $input, Output $output): int
     {
         $seconds = self::timeout($input);
+        $files = self::files($this->files, $input);
         try {
-            $pid = self::files($this->files, $input)->stop($seconds, $input->flag('force'));
+            $running = $files->running();
+            // Read while it runs: what it says of itself goes with it.
+            $foreground = $running !== null && $files->foreground($running);
+            $pid = $files->stop($seconds, $input->flag('force'));
         } catch (\RuntimeException $error) {
             $output->error($error->getMessage());
             return 1;
         }
         $output->line($pid === null ? 'No server is running in the background.' : "Stopped the server, pid {$pid}.");
+        if ($pid !== null && $foreground) {
+            $output->line(
+                'It ran in the foreground: a process manager that keeps it may start it again at once. To keep it stopped, stop it there, such as with `supervisorctl stop` or `systemctl stop`.',
+            );
+        }
         return 0;
     }
 

@@ -10,7 +10,7 @@ use Crab\Engine\Process\StatsFile;
 
 /**
  * What a server keeps on disk of itself, and what can be done from that
- * alone: find the server in the background, read how each running server
+ * alone: find the server that has a keeper, read how each running server
  * is doing, and stop it. The keeper's process id is in "server.pid", with
  * its state beside it; each running server rewrites a stats file in the
  * folder named after it; what a server in the background prints goes to
@@ -87,7 +87,7 @@ final readonly class ServerFiles
     }
 
     /**
-     * @return int|null The process id of the server in the background, or null when there is none.
+     * @return int|null The process id of the server with a keeper, in the background or the foreground, or null when there is none.
      */
     public function running(): ?int
     {
@@ -100,8 +100,28 @@ final readonly class ServerFiles
     }
 
     /**
-     * The options the server in the background was started with on the
-     * command line, or last reloaded with: a reload or restart starts it
+     * The server that keeps another from starting: the running one, unless
+     * its file is left from one that was killed. The number in such a file
+     * may be another process's by now, or this one's own, as it is each
+     * time a container starts: that is no reason not to start.
+     */
+    public function occupant(): ?int
+    {
+        $pid = $this->pidFile()->pid();
+        return $pid === null || $pid === getmypid() || $this->pidFile()->stale($pid) ? null : $this->running();
+    }
+
+    /**
+     * Whether the server of this process id runs in the foreground, where
+     * whatever started it may start it again when it ends.
+     */
+    public function foreground(int $pid): bool
+    {
+        return in_array('--foreground', $this->pidFile()->command($pid) ?? [], true);
+    }
+
+    /**
+     * The options the server was started with on the command line, or last reloaded with: a reload or restart starts it
      * the same way unless told otherwise. Empty when none is running, or
      * when it was started by a version that did not record them.
      *
@@ -122,7 +142,7 @@ final readonly class ServerFiles
     }
 
     /**
-     * Tells the server in the background to finish what it has in hand
+     * Tells the server to finish what it has in hand
      * and stop, and waits until it has.
      *
      * @param float|null $timeout Seconds to wait for a graceful stop; null reads the running keeper's allowance.
@@ -183,7 +203,7 @@ final readonly class ServerFiles
     public static function requireSignals(): void
     {
         if (!function_exists('posix_kill')) {
-            throw new \RuntimeException('Controlling a server in the background needs PHP\'s posix extension.');
+            throw new \RuntimeException('Controlling a running server needs PHP\'s posix extension.');
         }
     }
 

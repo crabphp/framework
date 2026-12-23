@@ -29,8 +29,8 @@ final readonly class Start implements Command
               --daemon, -d                     Serve in the background and return once it is up
 
             For production: nothing is watched. While developing, `dev` restarts the
-            server when a file is saved. SIGINT or SIGTERM stops it gracefully; in the
-            background, use the `stop`, `reload`, `restart` and `status` commands.
+            server when a file is saved. SIGINT or SIGTERM stops it gracefully, and
+            `reload` gives it new code, in the foreground or the background.
             TEXT;
     }
 
@@ -53,19 +53,22 @@ final readonly class Start implements Command
         $daemon = $input->flag('daemon') || $input->flag('d');
 
         if ($input->flag('generation')) {
-            // How the keeper of a server in the background starts the server proper; see Server::start().
-            $server->generation(self::typedAddress($input) ? $address : null, $workers, held: $input->flag('held'));
+            // How a server's keeper starts the server proper; see Server::start() and keep().
+            $server->generation(
+                self::typedAddress($input) ? $address : null,
+                $workers,
+                held: $input->flag('held'),
+                foreground: $input->flag('foreground'),
+            );
         }
         if ($daemon) {
             if ($single) {
                 $output->error('--single serves in this process, so it cannot be combined with --daemon.');
                 return 1;
             }
-            $running = $server->files()->running();
+            $running = $server->files()->occupant();
             if ($running !== null) {
-                $output->error(
-                    "A server is already running in the background, pid {$running}. Use `reload` to give it new code, or `stop` to end it.",
-                );
+                $output->error($server->taken($running));
                 return 1;
             }
             try {
@@ -77,14 +80,36 @@ final readonly class Start implements Command
             self::announceBackground($output, $this->app, $address, $workers);
             return 0;
         }
+        // `dev` starts it anew by itself, and one process has nobody to start another.
+        $kept = !$single && !$input->flag('watch-report') && extension_loaded('pcntl') && extension_loaded('posix');
+        $unkept = null;
+        if ($kept) {
+            $running = $server->files()->occupant();
+            if ($running !== null) {
+                $output->error($server->taken($running));
+                return 1;
+            }
+            // Made here only to be looked at, so that what does not fit is said before anything starts.
+            $unkept = $server->unkeepable($this->app->runtime($address, $workers));
+        }
         if (!$input->flag('quiet')) {
             $this->announce($output, $address, $workers, $single);
+            if ($unkept !== null) {
+                $output->line("`reload` cannot reach this server, as {$unkept}; restart it for new code.");
+            }
         }
         try {
+            if ($kept && $unkept === null) {
+                return $server->keep($address, self::given($input, $address, $workers), Server::invocation('start'));
+            }
             $server->serve($address, $workers, $single);
         } catch (\RuntimeException $error) {
             if (!str_starts_with($error->getMessage(), 'Could not bind ')) {
-                throw $error;
+                if (!$kept || $unkept !== null) {
+                    throw $error;
+                }
+                $output->error($error->getMessage());
+                return 1;
             }
             $output->error($error->getMessage() . '. Free the address or choose another port, such as --port=8081.');
             return 1;

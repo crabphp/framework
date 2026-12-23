@@ -22,11 +22,13 @@ use Crab\Engine\Runtime;
  * `stop`, `reload`, `restart` and `status` commands are this class with
  * words around it.
  *
- * A server in the background is two levels of process: a keeper, whose
- * process id is the service's and never changes, and under it the server
- * proper, which a reload replaces. The keeper's id is written to
- * "server.pid" and everything printed goes to "server.log"; both default
- * to the storage folder. Finding, reading and stopping a running server
+ * A server is two levels of process: a keeper, whose process id is the
+ * service's and never changes, and under it the server proper, which a
+ * reload replaces. The keeper's id is written to "server.pid". In the
+ * background everything printed goes to "server.log"; in the foreground
+ * the keeper is the process that was started, and prints where it does.
+ * Both files default to the storage folder. `dev`, `--single` and what
+ * unkeepable() names serve without a keeper, and cannot be reloaded. Finding, reading and stopping a running server
  * needs only those files, and is ServerFiles.
  *
  * Servers registered with `reloads: false` run in a second server process
@@ -191,6 +193,93 @@ final class Server
     }
 
     /**
+     * Why a server in the foreground must serve without a keeper, and so
+     * cannot be reloaded; null when it can have one.
+     */
+    public function unkeepable(Runtime $runtime): ?string
+    {
+        foreach ($runtime->groups() as $name => $group) {
+            // Handed over by nobody; see App::group(). What is kept across reloads has a process of its own.
+            if ($name !== 'http' && $group->reloads && $group->listeners() !== []) {
+                return "\"{$name}\" listens on an address of its own";
+            }
+        }
+        $files = $this->files();
+        if ($files->stats === null) {
+            return 'the application has no folder of its own';
+        }
+        $directory = dirname($files->pid);
+        if (!is_dir($directory)) {
+            @mkdir($directory, 0o775, true);
+        }
+        return is_writable($directory) ? null : "{$directory} cannot be written";
+    }
+
+    /**
+     * Serves in the foreground under a keeper, which this process becomes,
+     * so that a reload can give the server new code while whatever started
+     * this process sees it go on. Returns when it is told to stop.
+     *
+     * @param list<string> $invocation See start().
+     * @param array{address?: string, workers?: int} $given See start().
+     * @return int The exit status: 0 after a stop that was asked for, 1 when the server could not be kept up.
+     */
+    public function keep(string $address, array $given, array $invocation, float $timeout = 20.0): int
+    {
+        $files = $this->files();
+        $lock = $this->lock($files->pidFile());
+        try {
+            // Again, now that no other start can come in between.
+            if (($running = $files->occupant()) !== null) {
+                throw new \RuntimeException($this->taken($running));
+            }
+            return new Keeper($files->pidFile(), null, $timeout, $this->grace())->run(
+                $address,
+                self::generationCommand($invocation, $given, foreground: true),
+                (string) getcwd(),
+                static function () use (&$lock): void {
+                    fclose($lock);
+                    $lock = null;
+                },
+                $this->heldBy($invocation, $given, foreground: true),
+            );
+        } finally {
+            if ($lock !== null) {
+                fclose($lock);
+            }
+        }
+    }
+
+    /**
+     * What a second start is told about the server that is running.
+     */
+    public function taken(int $pid): string
+    {
+        $where = $this->files()->foreground($pid) ? 'foreground' : 'background';
+        return "A server is already running in the {$where}, pid {$pid}. Use `reload` to give it new code, or `stop` to end it. To run another beside it, give that one a \"server.pid\" and an address of its own.";
+    }
+
+    /**
+     * What a keeper starts beside the server that a reload replaces.
+     *
+     * @param list<string> $invocation
+     * @param array{address?: string, workers?: int} $given
+     * @return array{command: list<string>, names: list<string>}|null
+     */
+    private function heldBy(array $invocation, array $given, bool $foreground = false): ?array
+    {
+        $held = $this->app->held();
+        return (
+            $held === []
+                ? null
+                : [
+                    'command' => self::generationCommand($invocation, $given, held: true, foreground: $foreground),
+                    'names' => $held,
+                ]
+        );
+    }
+
+    /**
      * Starts the server in the background and returns, in the process that
      * called it, once it accepts connections. The process that goes into
      * the background becomes the server's keeper and never returns from
@@ -236,15 +325,12 @@ final class Server
                 );
             }
             $keeper = new Keeper($pidFile, $log, $timeout, $grace);
-            $held = $this->app->held();
             $status = $keeper->run(
                 $address,
                 self::generationCommand($invocation, $given),
                 $directory,
                 static fn() => $daemon->ready((string) getmypid()),
-                $held === []
-                    ? null
-                    : ['command' => self::generationCommand($invocation, $given, held: true), 'names' => $held],
+                $this->heldBy($invocation, $given),
             );
         } catch (\Throwable $error) {
             // Before it was ready this reaches the launcher; afterwards the log is all there is.
@@ -258,21 +344,26 @@ final class Server
      * Serves as the child of a keeper, on the socket it passed on. This is
      * what `start --generation` runs; a keeper starts it and nothing else
      * does. With `--held` it is the keeper's other process, which runs the
-     * servers kept across reloads and no HTTP.
+     * servers kept across reloads and no HTTP, and with `--foreground` its
+     * keeper is in the foreground.
      */
-    public function generation(?string $address, int $workers, bool $held = false): never
+    public function generation(?string $address, int $workers, bool $held = false, bool $foreground = false): never
     {
         $status = 0;
         $generation = null;
         try {
             $generation = Generation::inherit();
+            if ($foreground) {
+                $generation->tellFailures();
+            }
             // Without an address of its own on the command line, it serves where the keeper's socket listens.
             $address ??= 'tcp://' . stream_socket_get_name($generation->socket, false);
+            $mode = $foreground ? 'foreground' : 'background';
             $about = $held
-                ? ['mode' => 'background', 'held' => true, 'keeper' => posix_getppid()]
+                ? ['mode' => $mode, 'held' => true, 'keeper' => posix_getppid()]
                 : [
                     'address' => $address,
-                    'mode' => 'background',
+                    'mode' => $mode,
                     'keeper' => posix_getppid(),
                     'left' => $this->app->left(),
                 ];
@@ -280,10 +371,14 @@ final class Server
                 $this->app->runtime($address, $workers, $generation->socket, held: $held),
                 $about,
             );
-            $generation->attach($runtime);
+            $generation->attach($runtime, yield: $foreground);
             $runtime->run();
         } catch (\Throwable $error) {
-            $generation?->fail($error->getMessage());
+            $told = $generation?->fail($error->getMessage()) ?? false;
+            if ($foreground && $told) {
+                // The keeper says it, in the same place.
+                exit(1);
+            }
             echo date('c') . ' The server failed: ' . FailureReporter::describe($error) . "\n";
             $status = 1;
         }
@@ -291,9 +386,9 @@ final class Server
     }
 
     /**
-     * Gives the server in the background the code and configuration as
-     * they are now, without a connection being refused. Its keeper starts
-     * a new server process on the socket it holds, so both accept from one
+     * Gives the running server the code and configuration as they are
+     * now, without a connection being refused. Its keeper starts a new
+     * server process on the socket it holds, so both accept from one
      * queue; when the new one accepts connections the old one is told to
      * stop, and finishes the requests it has. If the new one cannot
      * start, the old one is left serving.
@@ -306,8 +401,15 @@ final class Server
         $files = $this->files();
         $server = $files->running();
         if ($server === null) {
+            foreach ($files->stats() as $other) {
+                if (isset($other['about']['address'])) {
+                    throw new \RuntimeException(
+                        "The server in the foreground, pid {$other['pid']}, cannot be reloaded, for the reason `start` gave, or as `dev` or `--single` started it. Restart it where it was started.",
+                    );
+                }
+            }
             throw new \RuntimeException(
-                'No server is running in the background to reload. Start one with `start --daemon`.',
+                'No server is running to reload. Start one with `start`, or `start --daemon` in the background.',
             );
         }
         ServerFiles::requireSignals();
@@ -315,11 +417,12 @@ final class Server
         $lock = $this->lock($pidFile);
         $log = $files->log;
         $logged = (int) @filesize($log);
+        $foreground = $files->foreground($server);
         try {
             $answer = new KeeperClient($pidFile)->request(
                 $server,
                 $address,
-                self::generationCommand($invocation, $given),
+                self::generationCommand($invocation, $given, foreground: $foreground),
                 (string) getcwd(),
                 $timeout + 5.0,
                 $this->grace(),
@@ -332,7 +435,13 @@ final class Server
             $why = (string) ($answer['message'] ?? 'It did not say why.');
             $context = PidFile::running($server) ? 'The server was not reloaded, and goes on serving as it was: ' : '';
             throw new \RuntimeException(
-                $context . $why . self::firstLines($log, $logged) . "\nIts output is in {$log}.",
+                $context
+                . $why
+                . (
+                    $foreground
+                        ? "\nIts output is where the server's own goes."
+                        : self::firstLines($log, $logged) . "\nIts output is in {$log}."
+                ),
             );
         }
         return [$server, (int) $answer['pid'], (int) $answer['previous']];
@@ -584,11 +693,19 @@ final class Server
      * @param list<string> $invocation
      * @param array{address?: string, workers?: int} $given
      * @param bool $held True for the process that runs the servers kept across reloads.
+     * @param bool $foreground Whether the keeper is in the foreground, which `stop` and `reload` read from here too.
      * @return list<string>
      */
-    private static function generationCommand(array $invocation, array $given, bool $held = false): array
-    {
+    private static function generationCommand(
+        array $invocation,
+        array $given,
+        bool $held = false,
+        bool $foreground = false,
+    ): array {
         $command = [...$invocation, 'start', '--generation'];
+        if ($foreground) {
+            $command[] = '--foreground';
+        }
         if ($held) {
             $command[] = '--held';
         }
@@ -632,7 +749,8 @@ final class Server
         if (!is_dir($directory) && !@mkdir($directory, 0o775, true) && !is_dir($directory)) {
             throw new \RuntimeException("The directory for the process id file, {$directory}, cannot be created.");
         }
-        $lock = @fopen($pidFile->path . '.lock', 'c');
+        // Closed in what this process starts, which would hold it for as long as it runs.
+        $lock = @fopen($pidFile->path . '.lock', 'ce');
         if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
             throw new \RuntimeException('Another start or reload of this server is under way.');
         }

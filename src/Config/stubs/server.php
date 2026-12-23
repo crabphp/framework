@@ -44,7 +44,7 @@ return [
     // Seconds to finish in-flight requests on stop or reload; connections still open at the limit are cut.
     'drain' => 5.0,
 
-    // Where `php cua start --daemon` writes its process id and everything it prints.
+    // Where the server writes its process id, and, with `start --daemon`, everything it prints.
     'pid' => 'storage/crab.pid',
     'log' => 'storage/logs/server.log',
 ];

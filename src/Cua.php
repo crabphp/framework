@@ -113,7 +113,7 @@ final class Cua
         if (!in_array($asked, self::WITHOUT, true)) {
             $output->error("The application cannot be loaded: {$why}");
             $output->error(
-                'A server running in the background is not affected: it goes on serving the code it started with. Without the application, `status` and `stop` still run.',
+                'A server that is running is not affected: it goes on serving the code it started with. Without the application, `status` and `stop` still run.',
             );
             return 1;
         }

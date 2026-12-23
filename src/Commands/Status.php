@@ -47,19 +47,24 @@ final readonly class Status implements Command
     public function handle(Input $input, Output $output): int
     {
         $files = Stop::files($this->files, $input);
-        $background = $files->running();
+        $kept = $files->running();
+        $background = $kept !== null && !$files->foreground($kept) ? $kept : null;
         $servers = $files->stats();
         if ($input->flag('json')) {
             $output->line((string) json_encode(
                 ['background' => $background, 'servers' => $servers],
                 JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION,
             ));
-            return $background !== null || $servers !== [] ? 0 : 1;
+            return $kept !== null || $servers !== [] ? 0 : 1;
         }
         if ($servers === []) {
-            if ($background === null) {
+            if ($kept === null) {
                 $output->line('No server is running.');
                 return 1;
+            }
+            if ($background === null) {
+                $output->line("A server is running in the foreground, pid {$kept}.");
+                return 0;
             }
             // Started by a version that kept no stats, or with nowhere to keep them.
             $output->line("A server is running in the background, pid {$background}.");
@@ -110,7 +115,7 @@ final readonly class Status implements Command
         $pid = $running['pid'];
         $started = (float) $running['started'];
         $reloaded = null;
-        if ($mode === 'background' && is_int($about['keeper'] ?? null)) {
+        if (is_int($about['keeper'] ?? null)) {
             // The keeper's pid is the one `stop` and `reload` act on, and it was started with the service;
             // this process is the latest a reload put under it.
             $pid = $about['keeper'];

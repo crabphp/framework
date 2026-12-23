@@ -29,7 +29,8 @@ final readonly class Restart implements Command
               --force                          Cut requests and end every old server process now
 
             Connections are refused between the stop and the start. `reload` replaces
-            the server without that gap.
+            the server without that gap. A server in the foreground is refused: what
+            started it, such as Supervisor, is to restart it.
             TEXT;
     }
 
@@ -44,6 +45,14 @@ final readonly class Restart implements Command
         $address = Start::address($this->app, $input, $kept['address'] ?? null);
         $workers = Start::workers($this->app, $input, $kept['workers'] ?? null);
         $this->app->config->check();
+        $running = $server->files()->running();
+        if ($running !== null && $server->files()->foreground($running)) {
+            // Stopped here, it would be started again by its manager and by this command, both on one address.
+            $output->error(
+                "The server, pid {$running}, runs in the foreground, and was left as it is: only what started it can start it there again. Restart it with that, such as `supervisorctl restart` or `systemctl restart`, or give it new code with `reload`.",
+            );
+            return 1;
+        }
         try {
             $old = $server->files()->stop($seconds, $input->flag('force'));
             if ($old !== null) {
