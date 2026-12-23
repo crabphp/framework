@@ -2,7 +2,9 @@
 
 Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor version may break what an application writes; the entry says what to change.
 
-## Unreleased
+## 0.7.10 — 2026-12-23
+
+Answers that may take longer than 30 seconds, and a server that only answers.
 
 - **Answers that take longer than 30 seconds:** `server.response_timeout` is how many seconds an answer may take, until its first byte and between any two parts of it. It was 30 and could not be set, so an action that waited longer for a queue worker had its connection closed. See [Slow answers](docs/deployment.md#slow-answers).
 - **HTTP alone:** `server.alone` has `start` serve HTTP, with all its workers, and run nothing registered beside it, for a server that is to answer and leave jobs and schedule to another. `start` and `status` say what is not started. See [HTTP alone](docs/deployment.md#http-alone).
