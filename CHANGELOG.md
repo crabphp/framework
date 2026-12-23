@@ -2,7 +2,9 @@
 
 Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor version may break what an application writes; the entry says what to change.
 
-## Unreleased
+## 0.7.11 — 2026-12-24
+
+`reload` also reaches a server that Supervisor, systemd or a terminal keeps in the foreground.
 
 - **Reloading a server in the foreground:** `php cua reload` now gives new code to a server that Supervisor, systemd or a terminal runs with plain `php cua start`, as it does to one started with `--daemon`: no connection is refused, and the process the manager started stays the same. Restart once after upgrading. See [Under Supervisor](docs/deployment.md#under-supervisor).
 - **What changes for `start` in the foreground:** it is one process more, about 20 MB, writes `server.pid`, and refuses to start beside a running server of the same application; give a second one a `server.pid` of its own. `stop` finds it, and says that a process manager may start it again; `restart` leaves it to the manager. A server that cannot write to `storage/`, or that has one on an address of its own beside HTTP, serves as before and cannot be reloaded.
