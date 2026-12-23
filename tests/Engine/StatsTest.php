@@ -243,6 +243,70 @@ final class StatsTest extends TestCase
         self::assertSame([], StatsFile::read($this->directory));
     }
 
+    public function testTheFileIsKeptInMemoryBehindALinkMadeOnce(): void
+    {
+        $own = $this->inMemory();
+        $target = (string) readlink($own->path);
+        self::assertStringStartsWith('/dev/shm/crab-stats-', $target);
+        $made = lstat($own->path);
+
+        $own->write('stopping', []);
+        clearstatcache();
+        self::assertSame($made, lstat($own->path), 'Nothing is written beside the link again.');
+        self::assertSame('stopping', StatsFile::read($this->directory)[0]['state']);
+
+        $own->remove();
+        self::assertFalse(is_link($own->path));
+        self::assertDirectoryDoesNotExist(dirname($target));
+    }
+
+    public function testAFileWhoseMemoryOrLinkWasClearedIsPlacedAgain(): void
+    {
+        $own = $this->inMemory();
+        $first = (string) readlink($own->path);
+        unlink($first);
+        rmdir(dirname($first));
+        $own->write('running', []);
+        self::assertCount(1, StatsFile::read($this->directory));
+
+        clearstatcache();
+        $second = (string) readlink($own->path);
+        unlink($own->path);
+        $own->write('running', []);
+        self::assertCount(1, StatsFile::read($this->directory));
+        self::assertDirectoryDoesNotExist(dirname($second));
+        $own->remove();
+    }
+
+    public function testReadingRemovesWhatAKilledServerLeftInMemoryAndLinksToNothing(): void
+    {
+        $own = $this->inMemory();
+        $target = (string) readlink($own->path);
+        $gone = $this->directory . '/' . $this->endedPid() . '.json';
+        rename($own->path, $gone);
+        $server = json_decode((string) file_get_contents($target), true);
+        file_put_contents($target, json_encode(['pid' => (int) basename($gone, '.json')] + $server));
+        self::assertSame([], StatsFile::read($this->directory));
+        clearstatcache();
+        self::assertFalse(is_link($gone));
+        self::assertDirectoryDoesNotExist(dirname($target));
+
+        symlink($target, $gone);
+        self::assertSame([], StatsFile::read($this->directory));
+        clearstatcache();
+        self::assertFalse(is_link($gone));
+    }
+
+    private function inMemory(): StatsFile
+    {
+        if (!is_dir('/dev/shm') || !is_writable('/dev/shm')) {
+            self::markTestSkipped('There is no /dev/shm to write to here.');
+        }
+        $own = new StatsFile($this->directory);
+        $own->write('running', []);
+        return $own;
+    }
+
     private function start(string $mode): int
     {
         $probe = stream_socket_server('tcp://127.0.0.1:0');

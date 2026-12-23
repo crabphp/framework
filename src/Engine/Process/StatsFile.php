@@ -12,6 +12,11 @@ namespace Crab\Engine\Process;
  * step, so a reader never sees it half written, and removed when the
  * server stops.
  *
+ * Where the system has /dev/shm the file itself is kept there, in memory,
+ * and the directory holds a link to it, made once: a server with nothing
+ * to do then writes nothing to disk. Elsewhere the file is in the
+ * directory. Readers go through the directory either way.
+ *
  *     {"pid": 4120, "identity": "…", "started": 1761300000.5, "updated": 1761300042.1,
  *      "about": {…}, "state": "running",
  *      "workers": [{"group": "http", "index": 0, "pid": 4121, "state": "ready", "started": …,
@@ -21,7 +26,13 @@ namespace Crab\Engine\Process;
  */
 final class StatsFile
 {
+    private const MEMORY = '/dev/shm';
+
     public readonly string $path;
+
+    /** The file in memory that $path links to, or null when $path is the file. */
+    private ?string $target = null;
+    private bool $placed = false;
     private ?string $identity = null;
     private float $started;
 
@@ -48,6 +59,7 @@ final class StatsFile
         if (!is_dir($this->directory) && !@mkdir($this->directory, 0o775, true) && !is_dir($this->directory)) {
             return;
         }
+        $this->place();
         $this->identity ??= PidFile::identity((int) getmypid()) ?? '';
         $json = json_encode(
             [
@@ -61,15 +73,64 @@ final class StatsFile
             ],
             JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_PARTIAL_OUTPUT_ON_ERROR,
         );
-        $temporary = $this->path . '.tmp';
-        if (@file_put_contents($temporary, $json . "\n") === false || !@rename($temporary, $this->path)) {
+        $file = $this->target ?? $this->path;
+        $temporary = $file . '.tmp';
+        if (@file_put_contents($temporary, $json . "\n") === false || !@rename($temporary, $file)) {
             @unlink($temporary);
         }
     }
 
     public function remove(): void
     {
-        @unlink($this->path);
+        self::discard($this->path);
+        if ($this->target !== null) {
+            // The link may have been removed by someone else.
+            @unlink($this->target);
+            @rmdir(dirname($this->target));
+        }
+    }
+
+    /**
+     * Puts the file in memory and links to it, or settles for the
+     * directory. Done again when either end has gone: systemd empties
+     * /dev/shm of a user's files when they log out, and a deploy may
+     * clear storage.
+     */
+    private function place(): void
+    {
+        clearstatcache();
+        if ($this->placed && ($this->target === null || is_link($this->path) && is_dir(dirname($this->target)))) {
+            return;
+        }
+        $this->remove();
+        $this->placed = true;
+        $this->target = null;
+        // Everyone may write to /dev/shm, so the name cannot be guessed and
+        // the folder is only this user's to write in.
+        $folder = self::MEMORY . '/crab-stats-' . bin2hex(random_bytes(8));
+        if (!@is_dir(self::MEMORY) || !@mkdir($folder, 0o755)) {
+            return;
+        }
+        $target = $folder . '/' . basename($this->path);
+        if (!@symlink($target, $this->path)) {
+            @rmdir($folder);
+            return;
+        }
+        $this->target = $target;
+    }
+
+    /**
+     * Removes a stats file, and what it links to in memory.
+     */
+    private static function discard(string $file): void
+    {
+        $target = is_link($file) ? (string) @readlink($file) : '';
+        if (str_starts_with($target, self::MEMORY . '/crab-stats-')) {
+            @unlink($target);
+            @unlink($target . '.tmp');
+            @rmdir(dirname($target));
+        }
+        @unlink($file);
     }
 
     /**
@@ -124,13 +185,17 @@ final class StatsFile
             $server = json_decode((string) @file_get_contents($file), true);
             $pid = (int) basename($file, '.json');
             if (!is_array($server) || ($server['pid'] ?? null) !== $pid) {
+                // A restart of the machine empties /dev/shm but leaves the link.
+                if (is_link($file) && !PidFile::running($pid)) {
+                    self::discard($file);
+                }
                 continue;
             }
             $running = PidFile::running($pid);
             $identity = $running ? PidFile::identity($pid) : null;
             $recorded = $server['identity'] ?? '';
             if (!$running || $identity !== null && $recorded !== '' && $identity !== $recorded) {
-                @unlink($file);
+                self::discard($file);
                 continue;
             }
             $servers[] = $server;

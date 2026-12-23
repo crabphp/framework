@@ -6,6 +6,7 @@ Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor vers
 
 - **Video from the public folder plays everywhere:** a file under `server.public` is sent in part to whoever asks for a range of it, with `206` and `Content-Range`, as Safari does before it plays a video; until now it was always sent whole. MP4, MP3, PDF and `.webmanifest` files have their own type.
 - **A killed server on macOS:** when a server in the foreground was killed outright, as by a process manager whose patience ended, the processes under it stayed halted on macOS and kept the port, so the server could not be started again. Listing them there runs `ps`, itself a new child each time, and the search for new ones never ended. Linux was not affected.
+- **An idle server no longer writes to the disk:** the file `status` reads, rewritten every second, is kept in memory on Linux, in `/dev/shm`, with a link to it in `storage/crab.stats/`. It came to about 500 MB a day for each server. `status` is the same. Restart once after upgrading.
 
 ## 0.7.11 — 2026-12-24
 

@@ -212,7 +212,7 @@ In the background on http://127.0.0.1:8080, pid 4120, up 3h 12m, reloaded 25m ag
 - **State** is `starting` until the worker accepts work, then `ready`; `retiring` while it finishes what it has before a reload or a stop replaces it.
 - A server that has not said how it is doing for five seconds is marked as *not heard from*: it is stuck, or too busy to run its loop.
 
-`status --json` prints the same for a monitor or a script. Each server rewrites a file about once a second in `storage/crab.stats/`, beside `server.pid`, and removes it when it stops; `status` reads those files and passes over any left by a server that was killed.
+`status --json` prints the same for a monitor or a script. Each server rewrites a file about once a second in `storage/crab.stats/`, beside `server.pid`, and removes it when it stops; `status` reads those files and passes over any left by a server that was killed. On Linux the file is kept in memory, in `/dev/shm`, and `storage/crab.stats/` holds a link to it, so an idle server does not write to the disk.
 
 ## Deploying new code
 
