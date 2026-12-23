@@ -29,10 +29,14 @@ final readonly class StaticFiles
         'js' => 'text/javascript; charset=utf-8',
         'json' => 'application/json',
         'map' => 'application/json',
+        'mp3' => 'audio/mpeg',
+        'mp4' => 'video/mp4',
+        'pdf' => 'application/pdf',
         'png' => 'image/png',
         'svg' => 'image/svg+xml',
         'txt' => 'text/plain; charset=utf-8',
         'webm' => 'video/webm',
+        'webmanifest' => 'application/manifest+json',
         'webp' => 'image/webp',
         'woff' => 'font/woff',
         'woff2' => 'font/woff2',
@@ -64,6 +68,7 @@ final readonly class StaticFiles
         }
         $etag = '"' . $modified . '-' . $size . '"';
         $headers = [
+            'Accept-Ranges' => 'bytes',
             'Cache-Control' => 'public, max-age=3600',
             'Content-Type' => self::type($file),
             'ETag' => $etag,
@@ -73,10 +78,30 @@ final readonly class StaticFiles
         if ($this->notModified($request, $etag, $modified)) {
             return new Response(304, $headers);
         }
+        $part = $this->part($request, $etag, $size);
+        if ($part === false) {
+            return new Response(416, [...$headers, 'Content-Range' => "bytes */{$size}"]);
+        }
+        if ($part === null) {
+            return new Response(
+                200,
+                ['Content-Length' => (string) $size, ...$headers],
+                $this->factory->createStreamFromFile($file),
+            );
+        }
+        [$first, $last] = $part;
+        $opened = @fopen($file, 'rb');
+        if ($opened === false) {
+            return null;
+        }
         return new Response(
-            200,
-            ['Content-Length' => (string) $size, ...$headers],
-            $this->factory->createStreamFromFile($file),
+            206,
+            [
+                'Content-Length' => (string) ($last - $first + 1),
+                'Content-Range' => "bytes {$first}-{$last}/{$size}",
+                ...$headers,
+            ],
+            new StreamSlice($opened, $first, $last - $first + 1),
         );
     }
 
@@ -110,6 +135,33 @@ final readonly class StaticFiles
         }
         $prefix = rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
         return str_starts_with($file, $prefix) ? $file : null;
+    }
+
+    /**
+     * The part of the file that is asked for, as a player of video does: some browsers play none that is only sent
+     * whole. Several parts at once are answered with the whole file, which RFC 9110 allows.
+     *
+     * @return array{int, int}|false|null The first and the last byte, null for the whole, false for one it has not.
+     */
+    private function part(ServerRequestInterface $request, string $etag, int $size): array|false|null
+    {
+        $if = trim($request->getHeaderLine('If-Range'));
+        if (
+            preg_match('/^bytes=(\d{0,18})-(\d{0,18})$/D', trim($request->getHeaderLine('Range')), $asked) !== 1
+            || $asked[1] === '' && $asked[2] === ''
+            || $if !== '' && $if !== $etag
+            || $request->getMethod() !== 'GET'
+        ) {
+            return null;
+        }
+        [, $from, $to] = $asked;
+        // "-500" is the last 500 bytes.
+        $first = $from === '' ? max(0, $size - (int) $to) : (int) $from;
+        $last = $from === '' || $to === '' ? $size - 1 : min((int) $to, $size - 1);
+        if ($from !== '' && $to !== '' && (int) $to < (int) $from) {
+            return null;
+        }
+        return $first > $last ? false : [$first, $last];
     }
 
     private function notModified(ServerRequestInterface $request, string $etag, int $modified): bool

@@ -90,4 +90,32 @@ final class StaticFilesTest extends TestCase
         self::assertSame(405, $router->handle(new Request('GET', '/reserved.txt'))->getStatusCode());
         self::assertSame('POST', $router->handle(new Request('GET', '/reserved.txt'))->getHeaderLine('Allow'));
     }
+
+    public function testAPartOfAFileIsSentToWhoAsksForIt(): void
+    {
+        file_put_contents($this->directory . '/film.mp4', '0123456789');
+        $static = new StaticFiles($this->directory, new Factory());
+        $ask = static function (string $range, array $more = [], string $method = 'GET') use ($static): array {
+            $answer = $static->response(new Request($method, '/film.mp4', ['Range' => $range, ...$more]));
+            self::assertNotNull($answer);
+            self::assertSame('bytes', $answer->getHeaderLine('Accept-Ranges'));
+            return [$answer->getStatusCode(), $answer->getHeaderLine('Content-Range'), (string) $answer->getBody()];
+        };
+
+        self::assertSame([206, 'bytes 0-1/10', '01'], $ask('bytes=0-1'));
+        self::assertSame([206, 'bytes 4-9/10', '456789'], $ask('bytes=4-'));
+        self::assertSame([206, 'bytes 8-9/10', '89'], $ask('bytes=-2'));
+        self::assertSame([206, 'bytes 0-9/10', '0123456789'], $ask('bytes=0-999'));
+        self::assertSame([206, 'bytes 0-9/10', '0123456789'], $ask('bytes=-999'));
+        self::assertSame([416, 'bytes */10', ''], $ask('bytes=10-'));
+        // What is not understood, is of a file that has changed since, or is several parts, gets the whole.
+        foreach (['bytes=5-2', 'bytes=-', 'lines=1-2', 'bytes=0-1,4-5'] as $other) {
+            self::assertSame([200, '', '0123456789'], $ask($other));
+        }
+        self::assertSame(200, $ask('bytes=0-1', ['If-Range' => '"older"'])[0]);
+        self::assertSame(200, $ask('bytes=0-1', [], 'HEAD')[0]);
+        $file = $static->response(new Request('GET', '/film.mp4'));
+        self::assertSame('video/mp4', $file?->getHeaderLine('Content-Type'));
+        self::assertSame(206, $ask('bytes=0-1', ['If-Range' => (string) $file?->getHeaderLine('ETag')])[0]);
+    }
 }

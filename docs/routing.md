@@ -160,7 +160,7 @@ The action declares `handle(Socket $socket, int $id, ...)`. The action starts in
 
 ## When no route matches
 
-Unmatched paths return `404`. When `server.public` is enabled, Crab checks that directory for a matching static file before returning `404` (so `GET /favicon.svg` serves `public/favicon.svg`). If a path matches a route for a different HTTP method, Crab returns `405` with an `Allow` header listing the supported methods. Static files allow `GET` and `HEAD`; `HEAD` falls back to a matching `GET` route unless a `HEAD` route is defined, and `GET` automatically includes `HEAD` in `Allow`. Both errors use the standard error format (JSON when the client accepts it); see [Error handling](errors.md).
+Unmatched paths return `404`. When `server.public` is enabled, Crab checks that directory for a matching static file before returning `404` (so `GET /favicon.svg` serves `public/favicon.svg`). If a path matches a route for a different HTTP method, Crab returns `405` with an `Allow` header listing the supported methods. Static files allow `GET` and `HEAD`, and a `Range` of a file is answered with that part, as video players ask for; `HEAD` falls back to a matching `GET` route unless a `HEAD` route is defined, and `GET` automatically includes `HEAD` in `Allow`. Both errors use the standard error format (JSON when the client accepts it); see [Error handling](errors.md).
 
 Both `404` and `405` responses still pass back through global middleware, which is how they keep their CORS headers.
 
