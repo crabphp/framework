@@ -2,6 +2,10 @@
 
 Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor version may break what an application writes; the entry says what to change.
 
+## Unreleased
+
+- **A killed server on macOS:** when a server in the foreground was killed outright, as by a process manager whose patience ended, the processes under it stayed halted on macOS and kept the port, so the server could not be started again. Listing them there runs `ps`, itself a new child each time, and the search for new ones never ended. Linux was not affected.
+
 ## 0.7.11 — 2026-12-24
 
 `reload` also reaches a server that Supervisor, systemd or a terminal keeps in the foreground.

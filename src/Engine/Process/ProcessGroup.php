@@ -106,10 +106,11 @@ final class ProcessGroup
     {
         $halted = [];
         do {
-            $new = array_diff(self::descendants($pid), $halted);
-            foreach ($new as $process) {
-                posix_kill($process, SIGSTOP);
-            }
+            // Only those still there: the ps that lists them is a child too, new each time and gone by now.
+            $new = array_filter(
+                array_diff(self::descendants($pid), $halted),
+                static fn(int $process): bool => posix_kill($process, SIGSTOP),
+            );
             $halted = [...$halted, ...$new];
         } while ($new !== []);
         foreach ($halted as $process) {
