@@ -52,6 +52,31 @@ final class DiskTest extends TestCase
         yield 'memory' => [static fn(): Disk => new MemoryDisk(new Factory())];
     }
 
+    public function testAWriteWhoseSourceFailsLeavesNothingBehind(): void
+    {
+        $disk = new LocalDisk(self::$root, new Factory());
+        $disk->write('film.mp4', 'whole');
+        $source = $this->createStub(\Psr\Http\Message\StreamInterface::class);
+        $source->method('isSeekable')->willReturn(false);
+        $source->method('eof')->willReturn(false);
+        $reads = 0;
+        $source
+            ->method('read')
+            ->willReturnCallback(static function () use (&$reads): string {
+                return ++$reads === 1 ? 'half' : throw new \RuntimeException('The download was cut off.');
+            });
+
+        try {
+            $disk->write('film.mp4', $source);
+            self::fail('The write did not fail.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('The download was cut off.', $error->getMessage());
+        }
+
+        self::assertSame('whole', $disk->contents('film.mp4'));
+        self::assertSame(['.', '..', 'film.mp4'], scandir(self::$root));
+    }
+
     /**
      * @param \Closure(): Disk $disk
      */

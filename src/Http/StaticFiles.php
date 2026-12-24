@@ -29,12 +29,16 @@ final readonly class StaticFiles
         'js' => 'text/javascript; charset=utf-8',
         'json' => 'application/json',
         'map' => 'application/json',
+        'mjs' => 'text/javascript; charset=utf-8',
         'mp3' => 'audio/mpeg',
         'mp4' => 'video/mp4',
+        'otf' => 'font/otf',
         'pdf' => 'application/pdf',
         'png' => 'image/png',
         'svg' => 'image/svg+xml',
+        'ttf' => 'font/ttf',
         'txt' => 'text/plain; charset=utf-8',
+        'wasm' => 'application/wasm',
         'webm' => 'video/webm',
         'webmanifest' => 'application/manifest+json',
         'webp' => 'image/webp',
@@ -169,7 +173,10 @@ final readonly class StaticFiles
         $matches = trim($request->getHeaderLine('If-None-Match'));
         if ($matches !== '') {
             foreach (explode(',', $matches) as $match) {
-                if (trim($match) === '*' || trim($match) === $etag) {
+                // Compared weakly, as RFC 9110 has it here: a proxy that compresses the file, such as Cloudflare,
+                // gives the browser our tag as a weak one, W/"...".
+                $match = trim($match);
+                if ($match === '*' || $match === $etag || $match === 'W/' . $etag) {
                     return true;
                 }
             }

@@ -63,6 +63,34 @@ final class StaticFilesTest extends TestCase
         self::assertSame(200, $static->response(new Request('HEAD', '/app.css'))?->getStatusCode());
     }
 
+    public function testATagAProxyMadeWeakStillAnswersNotModified(): void
+    {
+        file_put_contents($this->directory . '/app.css', 'body {}');
+        $static = new StaticFiles($this->directory, new Factory());
+        $tag = $static->response(new Request('GET', '/app.css'))?->getHeaderLine('ETag');
+        $ask = static fn(string $tags): ?int => $static->response(new Request('GET', '/app.css', [
+            'If-None-Match' => $tags,
+        ]))?->getStatusCode();
+
+        self::assertSame(304, $ask("W/{$tag}"));
+        self::assertSame(304, $ask("\"other\", W/{$tag}"));
+        self::assertSame(200, $ask('W/"other"'));
+    }
+
+    public function testWhatABrowserRefusesWithoutItsTypeHasOne(): void
+    {
+        $static = new StaticFiles($this->directory, new Factory());
+        foreach ([
+            'pdf.worker.mjs' => 'text/javascript; charset=utf-8',
+            'sqlite.wasm' => 'application/wasm',
+            'inter.ttf' => 'font/ttf',
+            'inter.otf' => 'font/otf',
+        ] as $name => $type) {
+            file_put_contents("{$this->directory}/{$name}", 'x');
+            self::assertSame($type, $static->response(new Request('GET', "/{$name}"))?->getHeaderLine('Content-Type'));
+        }
+    }
+
     public function testItDoesNotEscapeThePublicRoot(): void
     {
         file_put_contents(dirname($this->directory) . '/outside.txt', 'outside');

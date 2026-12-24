@@ -52,6 +52,7 @@ final class LocalDisk implements Disk
         if ($handle === false) {
             throw new StorageException("\"{$path}\" could not be written: " . self::lastError());
         }
+        $written = false;
         try {
             if (is_string($contents)) {
                 $written = fwrite($handle, $contents) === strlen($contents);
@@ -59,13 +60,18 @@ final class LocalDisk implements Disk
                 if ($contents->isSeekable()) {
                     $contents->rewind();
                 }
-                $written = true;
-                while ($written && !$contents->eof()) {
+                $fits = true;
+                while ($fits && !$contents->eof()) {
                     $bytes = $contents->read(65_536);
-                    $written = fwrite($handle, $bytes) === strlen($bytes);
+                    $fits = fwrite($handle, $bytes) === strlen($bytes);
                 }
+                $written = $fits;
             }
             $written = $written && fflush($handle);
+        } catch (\Throwable $error) {
+            // What it is copied from failed, as a download or another disk may: half a file is of no use.
+            @unlink($partial);
+            throw $error;
         } finally {
             fclose($handle);
         }
