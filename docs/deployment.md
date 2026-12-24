@@ -517,7 +517,7 @@ vendor/bin/crab-build                          # dist/shop, for this machine
 vendor/bin/crab-build --target=linux-x86_64    # for a Linux server, from a Mac
 ```
 
-The application's folder is not changed. `storage/`, `tests/`, `.env` and the development packages are left out, and the build says what will not work from inside a file. A small application is about 15 MB.
+The application's folder is not changed. `storage/`, `tests/`, `.env` and the development packages are left out, and the build says what will not work from inside a file. A new application is about 17 MB, most of it PHP.
 
 `./shop` is then `php cua`: `./shop migrate`, `./shop start --daemon`, `./shop reload`, `./shop status`. What the application writes, and its `.env`, are beside the file, since nothing can be written inside it: `storage/` is made next to `shop` when first needed, and `CRAB_STORAGE` moves it as usual. Workers, servers beside HTTP, servers kept across reloads, `reload` and `restart` all work as they do under `php`.
 
