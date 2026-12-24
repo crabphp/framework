@@ -5,6 +5,8 @@ RUN docker-php-ext-install pcntl sockets pdo_mysql \
     && docker-php-ext-enable opcache \
     && apt-get update && apt-get install -y --no-install-recommends unzip nodejs procps python3 \
     && rm -rf /var/lib/apt/lists/*
+# The MySQL packet tests hold several 16 MiB packets, too close to PHP's default 128 MB with the rest of the suite.
+RUN echo 'memory_limit = 512M' > /usr/local/etc/php/conf.d/crab-tests.ini
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /engine

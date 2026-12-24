@@ -29,7 +29,10 @@
     ],
     "scripts": {
         "test": "@php vendor/bin/phpunit",
-        "test:linux": "tests/linux/run.sh",
+        "test:linux": [
+            "Composer\\Config::disableProcessTimeout",
+            "tests/linux/run.sh"
+        ],
         "docs": [
             "Composer\\Config::disableProcessTimeout",
             "@php .claude/skills/sync-docs/scripts/serve.php"
