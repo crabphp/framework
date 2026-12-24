@@ -58,4 +58,5 @@
 - [Redis](https://github.com/crabphp/redis): Redis driver for cache, queues, sessions, and broadcasting
 - [S3](https://github.com/crabphp/s3): S3-compatible storage for S3, R2, MinIO, B2, and Spaces
 - [OpenAPI](https://github.com/crabphp/openapi): generate OpenAPI 3.1 docs from your routes and actions
+- [Build](https://github.com/crabphp/build): build your application into one executable file, with PHP inside
 - [Clockwerk](https://github.com/crabphp/clockwerk): built-in dashboard for requests, queues, scheduled tasks, and workers

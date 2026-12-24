@@ -509,35 +509,25 @@ For deploys into a new release folder each time, point every release at one shar
 
 ## A single executable
 
-An application can ship as one file that holds PHP and the application together: copy it to a server and run it, with no PHP installed there. [static-php-cli](https://static-php.dev) provides `micro.sfx`, a PHP runtime that runs whatever phar is appended to it. Its prebuilt "common" builds have every extension Crab needs (`pcntl`, `posix`, `sockets`, `openssl`, `pdo_sqlite`, `pdo_mysql`, `mbstring`, `zlib`, `phar`).
+An application can ship as one file that holds PHP and the application together: copy it to a server and run it, with no PHP installed there. [crabphp/build](https://github.com/crabphp/build) makes it, from a prebuilt PHP of [static-php-cli](https://static-php.dev). It is a development package, and has no plugin to list:
 
-1. Install the application's dependencies without the development ones: `composer install --no-dev --classmap-authoritative`.
-2. Pack the application into a phar, leaving out `storage/`, `.env`, `tests/` and `.git`. Its entry is `cua` without its `#!` line, which a file that is included would print:
+```sh
+composer require --dev crabphp/build
+vendor/bin/crab-build                          # dist/shop, for this machine
+vendor/bin/crab-build --target=linux-x86_64    # for a Linux server, from a Mac
+```
 
-    ```php
-    // build.php, run with: php -d phar.readonly=0 build.php
-    $phar = new Phar('app.phar');
-    $phar->startBuffering();
-    // Not what the application writes or its machine's settings, and not this script or the phar it makes.
-    $skip = '~^(storage|tests|\.env|\.git|cua|build\.php|app\.phar)(/|$)~';
-    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__, FilesystemIterator::SKIP_DOTS)) as $file) {
-        $path = substr($file->getPathname(), strlen(__DIR__) + 1);
-        if ($file->isFile() && preg_match($skip, $path) !== 1) {
-            $phar->addFile($file->getPathname(), $path);
-        }
-    }
-    $phar->addFromString('main.php', "<?php\nrequire __DIR__ . '/vendor/autoload.php';\nexit(Crab\\Cua::run(__DIR__ . '/app.php', array_slice(\$argv, 1)));\n");
-    $phar->setStub("<?php Phar::mapPhar('app.phar'); require 'phar://app.phar/main.php'; __HALT_COMPILER();");
-    $phar->stopBuffering();
-    ```
-
-3. Join the two: `cat micro.sfx app.phar > shop && chmod +x shop`.
+The application's folder is not changed. `storage/`, `tests/`, `.env` and the development packages are left out, and the build says what will not work from inside a file. A small application is about 15 MB.
 
 `./shop` is then `php cua`: `./shop migrate`, `./shop start --daemon`, `./shop reload`, `./shop status`. What the application writes, and its `.env`, are beside the file, since nothing can be written inside it: `storage/` is made next to `shop` when first needed, and `CRAB_STORAGE` moves it as usual. Workers, servers beside HTTP, servers kept across reloads, `reload` and `restart` all work as they do under `php`.
 
+To update, move the new file into the place of the old one, since a file that is running cannot be written over, then `./shop reload`. No request is dropped.
+
 - **The code is fixed in the file.** Configuration files and routes are part of it; a change is a new build. Settings that differ between machines belong in `.env`.
 - **Commands that write into the application's folder,** such as `make:command` and `config:publish`, are for development, not for the executable; and `dev` has no files to watch.
-- **One platform per build:** `micro.sfx` is built for one operating system and processor. Linux and macOS are supported.
+- **One platform per build:** Linux on x86-64 or ARM, or macOS on Apple silicon.
+- **No static files:** `public/` is not served from inside the file. Serve it from a proxy or a CDN.
+- **Slower than an installed PHP:** the prebuilt one has no OPcache. A simple JSON route answered about 30% fewer requests a second; one that waits on a database loses less.
 
 ## Before going live
 
