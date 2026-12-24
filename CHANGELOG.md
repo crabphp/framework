@@ -2,9 +2,11 @@
 
 Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor version may break what an application writes; the entry says what to change.
 
-## Unreleased
+## 0.7.14 — 2026-12-24
 
-- **`key:generate` in a single executable:** it writes `APP_KEY` into the `.env` beside the file, where the application reads it, in place of failing to write inside the file.
+An application packed into one file can make its own key.
+
+- **`key:generate` in a single executable:** it writes `APP_KEY` into the `.env` beside the file, where the application reads it, in place of failing to write inside the file. [crabphp/build](https://github.com/crabphp/build) now makes such a file with one command.
 
 ## 0.7.13 — 2026-12-24
 
