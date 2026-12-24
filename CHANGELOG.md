@@ -2,6 +2,14 @@
 
 Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor version may break what an application writes; the entry says what to change.
 
+## 0.7.15 — 2026-12-25
+
+Files in the public folder that browsers refused or fetched again for nothing.
+
+- **JavaScript modules and WebAssembly from the public folder:** `.mjs` and `.wasm` files are sent with their own type, as are `.ttf` and `.otf` fonts. They were sent as `application/octet-stream`, and browsers refuse to run a module sent so, such as the PDF.js worker in a Vite build.
+- **Unchanged files behind a proxy are not sent again:** a proxy that compresses a file, such as Cloudflare, gives the browser its `ETag` as a weak one, `W/"..."`. It was not recognised when the browser sent it back, so the whole file was sent each time; now the answer is `304`.
+- **A local disk keeps no half-written file:** when the stream a file is written from failed on the way, the hidden `.crab-partial-` file it had begun stayed in the folder. It is removed.
+
 ## 0.7.14 — 2026-12-24
 
 An application packed into one file can make its own key.
