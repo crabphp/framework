@@ -62,6 +62,7 @@ final class DatabasePlugin implements WorkerPlugin
                             'dsn' => ['type' => ['string', 'null'], 'examples' => ['mysql:host=127.0.0.1;dbname=app']],
                             'migrations' => ['type' => ['string', 'null']],
                             'migrations_table' => ['type' => ['string', 'null'], 'minLength' => 1],
+                            'synchronous' => ['enum' => ['normal', 'full', null]],
                             'protected' => ['type' => ['boolean', 'null']],
                             'options' => ['type' => ['object', 'null']],
                             'pool' => ['type' => ['integer', 'null'], 'minimum' => 1],

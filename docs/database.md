@@ -2,6 +2,7 @@
 
 - [Introduction](#introduction)
 - [Configuration](#configuration)
+    - [SQLite and power cuts](#sqlite-and-power-cuts)
     - [Several databases](#several-databases)
 - [Running SQL](#running-sql)
 - [Transactions](#transactions)
@@ -66,7 +67,18 @@ Each connection takes these keys:
 | `timeout` | `5.0` | Seconds to wait for a free connection |
 | `migrations` | `database/migrations` for the default database, none for another | The folder that holds this database's migration files |
 | `migrations_table` | `migrations` | Where the migrations that ran are recorded |
+| `synchronous` | `normal` | SQLite: `full` waits for the disk at every commit; see [SQLite and power cuts](#sqlite-and-power-cuts) |
 | `protected` | `false` | Refuse `migrate:fresh` and `migrate:rollback` |
+
+### SQLite and power cuts
+
+By default, SQLite writes a commit to its log without waiting for the disk to confirm it. This makes writes many times faster, and a worker that is writing gets back to its other requests sooner. A crash of PHP or of the server process loses nothing. A power cut or a crash of the operating system can undo the last few commits, but does not damage the database.
+
+If a commit must survive a power cut, such as a payment, wait for the disk each time:
+
+```php
+'synchronous' => 'full',
+```
 
 ### Several databases
 

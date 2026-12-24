@@ -11,6 +11,7 @@ use Crab\Contracts\Database\Connection;
 use Crab\Contracts\Database\Database as DatabaseContract;
 use Crab\Database\Database;
 use Crab\Database\DatabaseException;
+use Crab\Database\DatabaseManager;
 use Crab\Database\DatabasePlugin;
 use Crab\Database\PdoConnection;
 use Crab\Engine\Async\Async;
@@ -538,5 +539,21 @@ final class DatabaseTest extends TestCase
             );
         }
         return $flaky ? new FlakyPdo('sqlite:' . $this->file) : new \PDO('sqlite:' . $this->file);
+    }
+
+    public function testSqliteSyncsAtCheckpointsUnlessToldToAtEveryCommit(): void
+    {
+        $level = static function (array $settings): int {
+            $manager = new DatabaseManager([
+                'main' => ['driver' => 'sqlite', 'database' => ':memory:', ...$settings],
+            ], 'main');
+            return (int) $manager->connection()->first('PRAGMA synchronous')['synchronous'];
+        };
+        self::assertSame(1, $level([]));
+        self::assertSame(1, $level(['synchronous' => null]));
+        self::assertSame(2, $level(['synchronous' => 'full']));
+        $this->expectException(DatabaseException::class);
+        $this->expectExceptionMessage('takes "normal" or "full"');
+        $level(['synchronous' => 'off']);
     }
 }

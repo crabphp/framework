@@ -177,7 +177,7 @@ final class SettingsTest extends TestCase
                 'database.connections.main.driver is "postgres"; it takes "sqlite", "mysql" or null.',
                 'database.connections.main.port is 70000; it takes a whole number from 1 to 65535 or null.',
                 'database.connections.main.password is not right; it takes a string or null.',
-                'database.connections.main.hots is not a setting; database.connections.main takes driver, host, port, database, username, password, charset, unix_socket, dsn, migrations, migrations_table, protected, options, pool, timeout and async. Did you mean database.connections.main.host?',
+                'database.connections.main.hots is not a setting; database.connections.main takes driver, host, port, database, username, password, charset, unix_socket, dsn, migrations, migrations_table, synchronous, protected, options, pool, timeout and async. Did you mean database.connections.main.host?',
             ],
             $problems,
         );

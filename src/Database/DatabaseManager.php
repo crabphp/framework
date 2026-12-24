@@ -26,6 +26,7 @@ use Psr\Clock\ClockInterface;
  *     timeout      seconds to wait for a connection when all are in use; 5
  *     migrations   the folder that holds this database's migration files
  *     migrations_table  where the migrations that ran are kept; "migrations"
+ *     synchronous  SQLite: "normal", or "full" to wait for the disk at every commit; "normal"
  *     protected    refuse to drop its tables: migrate:fresh and migrate:rollback; false
  */
 final class DatabaseManager implements Migrators
@@ -181,7 +182,13 @@ final class DatabaseManager implements Migrators
         $password = $settings['password'] ?? null;
         $options = (array) ($settings['options'] ?? []);
         $sqlite = str_starts_with($dsn, 'sqlite:');
-        $connect = static function () use ($dsn, $username, $password, $options, $sqlite): \PDO {
+        $synchronous = $settings['synchronous'] ?? 'normal';
+        if (!in_array($synchronous, ['normal', 'full'], true)) {
+            throw new DatabaseException(
+                "The database \"{$name}\" takes \"normal\" or \"full\" as its \"synchronous\".",
+            );
+        }
+        $connect = static function () use ($dsn, $username, $password, $options, $sqlite, $synchronous): \PDO {
             $mysql = str_starts_with($dsn, 'mysql:');
             $pdoOptions = $mysql
                 ? self::pdoOptions($options)
@@ -218,6 +225,9 @@ final class DatabaseManager implements Migrators
                 // that finds another at work waits a few seconds for it before giving up.
                 $pdo->exec('pragma journal_mode = wal');
                 $pdo->exec('pragma busy_timeout = 5000');
+                // "normal" syncs the log at a checkpoint and not at every commit, which would hold the
+                // worker for milliseconds. A power cut may undo the last commits, never damage the file.
+                $pdo->exec("pragma synchronous = {$synchronous}");
             }
             return $pdo;
         };
