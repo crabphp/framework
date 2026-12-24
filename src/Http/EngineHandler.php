@@ -91,7 +91,7 @@ final class EngineHandler
             $body->rewind();
         }
         while (!$body->eof()) {
-            $chunk = $body->read(32_768);
+            $chunk = $body->read(65_536);
             if ($chunk !== '') {
                 yield $chunk;
             }

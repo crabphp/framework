@@ -466,7 +466,8 @@ final class HttpFastPathTest extends TestCase
         yield 'forced close' => ['bye', self::request(), true];
         yield 'HTTP/1.0' => ['old', self::request(version: '1.0', headers: []), false];
         yield 'HEAD uses the general encoder' => ['hidden', self::request(method: 'HEAD'), false];
-        yield 'sizeable body uses the general encoder' => [str_repeat('x', 7937), self::request(), false];
+        yield 'body beyond 8 KiB' => [str_repeat('x', 8193), self::request(), false];
+        yield 'sizeable body uses the general encoder' => [str_repeat('x', 65_536), self::request(), false];
     }
 
     public function testHandlersMayReturnStringsOnPersistentConnections(): void
@@ -615,7 +616,7 @@ final class HttpFastPathTest extends TestCase
         yield 'explicit date' => [new Response(headers: ['DATE' => 'Sat, 03 Oct 2020 12:34:56 GMT'], body: 'ok'), $get];
         yield 'upgrade field' => [new Response(headers: ['Upgrade' => 'h2c'], body: 'ok'), $get];
         yield 'transfer encoding' => [new Response(headers: ['Transfer-Encoding' => 'chunked'], body: 'ok'), $get];
-        yield 'sizeable body' => [Response::text(str_repeat('x', 7937)), $get];
+        yield 'sizeable body' => [Response::text(str_repeat('x', 65_536)), $get];
         yield 'sizeable fields' => [new Response(headers: ['X-Fill' => str_repeat('x', 7937)], body: ''), $get];
     }
 

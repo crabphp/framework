@@ -9,6 +9,17 @@ namespace Crab\Engine\Http;
  */
 final class ResponseEncoder
 {
+    /**
+     * The largest message made as one string, for one write; beyond it the
+     * body is sent after the head, without a second copy of it.
+     */
+    private const MESSAGE_SIZE = 65_536;
+    /**
+     * Fields longer than this are left to the general encoder, which
+     * enforces the limit on a response's headers.
+     */
+    private const BLOCK_SIZE = 7936;
+
     private static ?int $dateSecond = null;
     private static string $date = '';
     private static string $tailDate = '';
@@ -129,8 +140,12 @@ final class ResponseEncoder
             $block = $response->headerBlock();
         }
         $length = strlen($body);
-        // Leaves room for the status line and generated fields within 8 KiB.
-        if ($block === null || (strlen($block) + $length) > 7936) {
+        // Leaves room for the status line and generated fields within one message.
+        if (
+            $block === null
+            || strlen($block) > self::BLOCK_SIZE
+            || (strlen($block) + $length) > (self::MESSAGE_SIZE - 256)
+        ) {
             return null;
         }
         $close = $close || !$request->keepAlive();
@@ -174,7 +189,10 @@ final class ResponseEncoder
         }
         // Small fixed responses can reach the socket in one write without
         // constructing a second large copy for streamed or sizeable bodies.
-        if (is_string($this->response->body) && (strlen($this->head) + strlen($this->response->body)) <= 8192) {
+        if (
+            is_string($this->response->body)
+            && (strlen($this->head) + strlen($this->response->body)) <= self::MESSAGE_SIZE
+        ) {
             return $this->head . $this->response->body;
         }
         return null;

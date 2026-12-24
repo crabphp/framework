@@ -25,6 +25,12 @@ final class HttpSession
      */
     private const DRAIN_GRACE = 0.2;
 
+    /**
+     * Bytes handed to the transport in one write: a larger piece costs fewer
+     * system calls, and a slow client is still bounded by the write buffer.
+     */
+    private const WRITE_SIZE = 65_536;
+
     private Parser $parser;
     private bool $busy = false;
     private bool $retired = false;
@@ -47,7 +53,7 @@ final class HttpSession
     private bool $closeAfterResponse = false;
     private ?Upgrade $upgrade = null;
     private ?Request $activeRequest = null;
-    private int $inlineLimit;
+    private int $writeLimit;
 
     public function __construct(
         private readonly Connection $connection,
@@ -61,7 +67,7 @@ final class HttpSession
         private readonly float $responseTimeout = 30,
     ) {
         $this->parser = new Parser($maxHeaderBytes, $maxBodyBytes);
-        $this->inlineLimit = min(8192, $connection->maxWriteSize());
+        $this->writeLimit = min(self::WRITE_SIZE, $connection->maxWriteSize());
         $weak = \WeakReference::create($this);
         $connection->onClose(static function () use ($weak): void {
             $weak->get()?->retire();
@@ -238,7 +244,7 @@ final class HttpSession
                 && $upgrade === null
                 && !$close
                 && $this->pending === ''
-                && strlen($message) <= $this->inlineLimit
+                && strlen($message) <= $this->writeLimit
             ) {
                 // A complete persistent response needs no output state when
                 // the transport accepts it at once.
@@ -377,7 +383,7 @@ final class HttpSession
                     $this->pending = $this->output->current();
                     $this->pendingOffset = 0;
                 }
-                $chunk = substr($this->pending, $this->pendingOffset, min(8192, $this->connection->maxWriteSize()));
+                $chunk = substr($this->pending, $this->pendingOffset, $this->writeLimit);
                 if ($chunk !== '') {
                     $result = $this->connection->tryWrite($chunk);
                     if ($result === WriteResult::Backpressured) {
