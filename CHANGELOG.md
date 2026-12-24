@@ -2,6 +2,13 @@
 
 Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor version may break what an application writes; the entry says what to change.
 
+## 0.7.13 — 2026-12-24
+
+SQLite writes no longer hold a worker for the disk, and large responses take less than half the work.
+
+- **Faster SQLite writes:** a commit no longer waits for the disk, which held the whole worker for about 4 ms each time; an insert now takes about 0.1 ms. A crash of PHP loses nothing, but a power cut or a crash of the operating system can undo the last few commits; it does not damage the database. To wait for the disk at every commit, as before, set `'synchronous' => 'full'` on the connection in `config/database.php`.
+- **Faster large responses:** a body over 8 kB, such as a long JSON list, a page or a file, is sent in pieces of up to 64 kB instead of 8 kB. One worker sends about 1.7 times as many responses of 16 kB, and about 2.4 times as many of 900 kB.
+
 ## 0.7.12 — 2026-12-24
 
 An idle server leaves the disk alone, and video from the public folder plays everywhere.
