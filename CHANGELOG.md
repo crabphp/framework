@@ -2,6 +2,10 @@
 
 Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor version may break what an application writes; the entry says what to change.
 
+## Unreleased
+
+- **`key:generate` in a single executable:** it writes `APP_KEY` into the `.env` beside the file, where the application reads it, in place of failing to write inside the file.
+
 ## 0.7.13 — 2026-12-24
 
 SQLite writes no longer hold a worker for the disk, and large responses take less than half the work.

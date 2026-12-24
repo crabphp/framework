@@ -46,7 +46,8 @@ final readonly class GenerateKey implements Command
             );
             return 1;
         }
-        $file = $this->app->path('.env');
+        // Beside a single executable, not inside it, where the application reads it from.
+        $file = App::outside($this->app->basePath) . '/.env';
         $text = is_file($file) ? @file_get_contents($file) : '';
         if ($text === false) {
             $output->error("{$file} cannot be read. Check its permissions.");

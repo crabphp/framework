@@ -127,6 +127,7 @@ final class StorageDirectoryTest extends TestCase
         . var_export(dirname(__DIR__) . '/vendor/autoload.php', true)
         . ';
             $app = Crab\App::configure(__DIR__)->withEnv(".env")->withConfig("config")->create();
+            if (isset($argv[1])) { exit($app->console->run([$argv[1]])); }
             echo json_encode([$app->storagePath(), $app->config->get("database.connections.main.database"), $app->config->get("app.name"), $app->path("config")]);
         ');
         $bin = $this->directory . '/bin';
@@ -153,6 +154,17 @@ final class StorageDirectoryTest extends TestCase
         self::assertSame(
             [$bin . '/storage', $bin . '/storage/database.sqlite', 'Packed', 'phar://' . $bin . '/app.phar/config'],
             json_decode((string) end($output), true),
+        );
+
+        exec(
+            escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($bin . '/app.phar') . ' key:generate 2>&1',
+            $output,
+            $status,
+        );
+        self::assertSame(0, $status, implode("\n", $output));
+        self::assertMatchesRegularExpression(
+            '/^APP_NAME=Packed\nAPP_KEY=[0-9a-f]{64}\n$/D',
+            (string) file_get_contents($bin . '/.env'),
         );
     }
 }
