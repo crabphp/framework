@@ -193,6 +193,28 @@ $upstream->onClose(static fn () => $toClient->end());
 
 `Network\DnsResolver::resolve($loop, $host)` finds a name's addresses first, without holding the worker: it reads the hosts file, keeps answers for as long as they hold, asks the system's name servers over UDP, and only when they give nothing falls back on the system's blocking resolver.
 
+### UDP
+
+`Network\UdpSocket` exchanges datagrams on the event loop. `bind()` hears from anyone and says whom each answer goes to; `connect()` has one peer, and the system drops what others send:
+
+~~~php
+use Crab\Engine\Network\UdpSocket;
+
+$socket = UdpSocket::bind($worker->loop, '0.0.0.0', 27900);
+$socket->onMessage(static function (UdpSocket $socket, string $bytes, string $remoteAddress): void {
+    $socket->send($bytes, $remoteAddress);
+});
+
+$upstream = UdpSocket::connect($worker->loop, '192.0.2.1', 53);
+$upstream->send($question);
+~~~
+
+Addresses are numeric, `192.0.2.1:53` or `[2001:db8::1]:53`; find a name's with `DnsResolver`. `localAddress` tells which port `bind()` with port 0 was given, and `remoteAddress` is the peer of a connected socket, null on a bound one. Callbacks must not suspend. One that throws is reported, and the socket goes on. One turn of the loop reads at most 64 datagrams or about 256 KiB before others have theirs.
+
+`send()` never waits and queues nothing: it is false when the socket is closed or the system refused the datagram, as when its buffer is full. True means only that the system took it. On a connected socket, false can also be the peer's refusal of an earlier datagram, so the next one may go through. Datagrams hold up to 65,507 bytes over IPv4; macOS sends no more than 9,216 unless configured otherwise.
+
+`bind()` needs PHP's `sockets` extension, since PHP's own streams would silently share a port that is already in use. When it cannot bind, the exception's code is the system's error number, such as `SOCKET_EADDRINUSE`. One process at a time can hold a port, so bind in the `onStart()` of a group with one worker, and close in its `onStop()`. A rolling restart starts the new worker before the old one ends, so a fixed port is still taken then: restart such a group instead of reloading it. A worker does not count these sockets among its connections or close them for you when it drains.
+
 ### TLS and mail DNS
 
 Implicit TLS uses a TCP listener with SSL context options, read in each worker:

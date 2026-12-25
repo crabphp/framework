@@ -239,6 +239,14 @@ final class Connection
         $this->updateReadWatcher();
     }
 
+    /**
+     * This side's address, as '192.0.2.1:8080' or '[2001:db8::1]:8080'; '' once closed.
+     */
+    public function localAddress(): string
+    {
+        return $this->closed ? '' : (string) @stream_socket_get_name($this->stream, false);
+    }
+
     public function loop(): EventLoop
     {
         return $this->driver;

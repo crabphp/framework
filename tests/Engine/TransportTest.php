@@ -43,6 +43,22 @@ final class TransportTest extends TestCase
         self::assertSame(0, $oldReaderCalls, 'Reader ownership was not replaced.');
     }
 
+    public function testLocalAddressIsTheSocketsOwnUntilItCloses(): void
+    {
+        $loop = new StreamSelectEventLoop();
+        $server = Listener::bind('tcp://127.0.0.1:0');
+        $this->deferCleanup(static fn() => fclose($server));
+        $stream = stream_socket_client('tcp://' . stream_socket_get_name($server, false));
+        self::assertNotFalse($stream);
+        $accepted = stream_socket_accept($server, 1, $peer);
+        self::assertNotFalse($accepted);
+        $this->deferCleanup(static fn() => fclose($accepted));
+        $connection = new Connection($loop, $stream);
+        self::assertSame($peer, $connection->localAddress());
+        $connection->close();
+        self::assertSame('', $connection->localAddress());
+    }
+
     public function testShortReadsContinueUntilDataAndHalfCloseAreDelivered(): void
     {
         [$loop, $connection, $peer] = $this->connectedPair();

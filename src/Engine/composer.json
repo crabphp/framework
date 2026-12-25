@@ -9,7 +9,8 @@
     },
     "suggest": {
         "ext-pcntl": "Supervised parallel workers and Unix signals",
-        "ext-posix": "Supervised worker termination and lifecycle control"
+        "ext-posix": "Supervised worker termination and lifecycle control",
+        "ext-sockets": "Binding UDP sockets with Network\\UdpSocket"
     },
     "autoload": {
         "psr-4": {

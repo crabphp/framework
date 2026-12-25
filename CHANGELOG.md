@@ -2,6 +2,11 @@
 
 Crab follows [semantic versioning](https://semver.org). Before 1.0, a minor version may break what an application writes; the entry says what to change.
 
+## Unreleased
+
+- **UDP sockets in the engine:** `Crab\Engine\Network\UdpSocket` sends and receives datagrams on the event loop: `bind()` to hear from anyone, `connect()` for one peer, then `onMessage()`, `send()` and `close()`. `bind()` needs PHP's `sockets` extension. See [the engine's README](src/Engine/README.md#udp).
+- **The address of a connection's own side:** `Network\Connection::localAddress()`.
+
 ## 0.7.15 — 2026-12-25
 
 Files in the public folder that browsers refused or fetched again for nothing.

@@ -22,7 +22,8 @@
     "suggest": {
         "ext-fileinfo": "The MediaType rule, which reads an uploaded file's kind from its content",
         "ext-pcntl": "Supervised parallel workers and Unix signals",
-        "ext-posix": "Supervised worker termination and lifecycle control"
+        "ext-posix": "Supervised worker termination and lifecycle control",
+        "ext-sockets": "Binding UDP sockets with Network\\UdpSocket"
     },
     "bin": [
         "bin/crab"

@@ -36,6 +36,7 @@ flowchart TD
 | `Worker` | One loop, connection/task registries, admission, bootstrap and drain |
 | `Listener` | Accept streams and transfer ownership once |
 | `Connection` | Byte I/O, watchers, bounded FIFO output, directional close state |
+| `UdpSocket` | Datagram I/O and its read watcher; owned by whoever opened it, not by the worker |
 | `HttpSession` | Incremental parser, request lifetime, ordered responses and upgrade |
 | `Handshake / WebSocketSession` | Deferred upgrade admission, ordered messages, controls, output waits and deadlines |
 | `Task / Cancellation` | Cooperative application operations on the same driver |
@@ -89,6 +90,12 @@ Read EOF and write FIN are independent on plaintext streams. TLS shutdownWrite f
 There is one data consumer, additive close/capacity observers, and one protocol drain hook. Low-level application callbacks must not suspend. Asynchronous services use the coroutine layer. Transport has no protocol-specific parser or routing logic.
 
 Physical close and service completion are separate: `onClose()` follows socket cleanup; `onSettled()` waits until all `beginActivity()` scopes have released as well. HTTP brackets handlers and response producers in these scopes, so asynchronous `finally` blocks remain owned after socket closure. Worker admission and drain retain the connection until settlement; the worker deadline bounds cleanup that does not finish.
+
+## Datagrams
+
+`UdpSocket` is a bound or connected UDP socket. A read turn takes at most 64 datagrams or 256 KiB, whichever comes first, and leaves the rest to the next turn, as readiness is level-triggered. Output has no queue: a datagram the system does not take at once is refused to the caller, who knows whether it is still worth sending. An ICMP refusal on a connected socket surfaces as one failed read or send, which clears it; PHP does not tell it from an empty socket, so it is not reported.
+
+A socket is bound through ext-sockets and exported as a stream, which every loop backend watches. PHP's stream functions always set `SO_REUSEADDR`, with which two UDP sockets on Linux share a port without an error, even one the system picked for port 0; and they give no error number when a bind fails. `connect()` binds nothing and uses streams alone. Names are never looked up here, since PHP would block the worker to do it.
 
 ## TLS and DNS
 
