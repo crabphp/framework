@@ -272,7 +272,10 @@ final class UdpSocketTest extends TestCase
     {
         $socket = $this->bind($this->loop('select'));
         self::assertFalse($socket->send(str_repeat('x', 65_508), $socket->localAddress));
-        self::assertFalse($socket->send('x', '127.0.0.1:0'));
+        if (PHP_OS_FAMILY === 'Linux') {
+            // macOS takes a datagram for port 0, which arrives nowhere.
+            self::assertFalse($socket->send('x', '127.0.0.1:0'));
+        }
         self::assertTrue($socket->send('x', $socket->localAddress));
     }
 
