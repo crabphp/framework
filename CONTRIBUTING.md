@@ -37,6 +37,12 @@ redis-cli -p 6399 shutdown nosave
 
 A change to an HTTP or routing path that runs on every request is measured too. Benchmarks and recorded results live in [crabphp/benchmarks](https://github.com/crabphp/benchmarks); its [engine maintainer tools](https://github.com/crabphp/benchmarks/tree/main/engine) include the request-path and soak harnesses.
 
+### Bringing a performance improvement from an application
+
+Start with the smallest workload that shows the cost on current `main`. Use made-up data and keep application code, paths and service details private. Explain which part other applications can use and which choices belong to the application.
+
+Run the same workload before and after with the same PHP build, settings, workers and load. In the pull request give the revisions, commands, results across runs, errors and trade-offs. Separate time spent waiting from work done where you can. Cover the behaviour other callers depend on in tests, including failure and cleanup. Keep timing comparisons in the benchmark.
+
 ## Format and lint
 
 PHP is formatted and linted by [Mago](https://mago.carthage.software), installed with the dev dependencies:
