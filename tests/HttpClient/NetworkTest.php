@@ -71,12 +71,15 @@ final class NetworkTest extends TestCase
     public function testAnExpiredCallDoesNotKeepThePoolItNeverBorrowed(): void
     {
         $request = new Request('GET', 'http://late.invalid/');
+        $failure = null;
         try {
             $this->network->exchange($request, (hrtime(true) / 1e9) - 1, 1, null, new Receiving(Client::MAX_BYTES));
-            self::fail('A call past its deadline was sent.');
         } catch (NetworkException $error) {
-            self::assertTrue($error->unsent);
+            $failure = $error;
         }
+        self::assertInstanceOf(NetworkException::class, $failure);
+        self::assertTrue($failure->unsent);
+        self::assertStringContainsString('preparing to send', $failure->getMessage());
         self::assertSame([], $this->kept('pools'));
         self::assertSame([], $this->kept('waiting'));
     }
