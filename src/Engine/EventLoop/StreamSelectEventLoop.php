@@ -129,14 +129,14 @@ final class StreamSelectEventLoop extends FiberEventLoop
         }
         if (
             preg_match(
-                '/FD_SETSIZE\. It is set to (\d+), but you have descriptors numbered at least as high as (\d+)/',
+                '/FD_SETSIZE\.\s+It is set to (\d+), but you have descriptors numbered at least as high as (\d+)/',
                 $message,
                 $match,
             ) === 1
         ) {
             $message =
                 "stream_select() watches file descriptors below FD_SETSIZE ({$match[1]}), but descriptor {$match[2]} is open. "
-                . 'Lower the number of connections a worker accepts, use a native loop backend, or look for descriptors that are never closed.';
+                . 'Lower the number of connections per worker, check for unclosed files or sockets, or use the poll loop on PHP 8.6 or a native backend.';
         }
         throw new \RuntimeException($message);
     }

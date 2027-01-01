@@ -85,6 +85,42 @@ final class EventLoopTest extends TestCase
         }
     }
 
+    public function testSelectExplainsWhyItCannotWatchAHighDescriptor(): void
+    {
+        if (!function_exists('posix_getrlimit') || (posix_getrlimit()['soft openfiles'] ?? 0) < 1200) {
+            self::markTestSkipped('Needs a descriptor limit above the usual FD_SETSIZE.');
+        }
+        // Even a single watched socket can have a high number.
+        $files = [];
+        for ($i = 0; $i < 1024; ++$i) {
+            $files[] = fopen('/dev/null', 'r');
+        }
+        [$socket, $peer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        $loop = new StreamSelectEventLoop();
+        $id = $loop->onWritable($socket, static fn(string $id) => $loop->cancel($id));
+        $failure = null;
+        try {
+            $loop->run();
+        } catch (RuntimeException $error) {
+            $failure = $error;
+        } finally {
+            $loop->cancel($id);
+            fclose($socket);
+            fclose($peer);
+            foreach ($files as $file) {
+                fclose($file);
+            }
+        }
+        if ($failure === null) {
+            self::markTestSkipped('This PHP can watch descriptors above 1023.');
+        }
+        self::assertMatchesRegularExpression(
+            '/below FD_SETSIZE \(\d+\), but descriptor \d+ is open/',
+            $failure->getMessage(),
+        );
+        self::assertStringContainsString('poll', $failure->getMessage());
+    }
+
     public function testStreamsStopErrorsAndSuspension(): void
     {
         $loop = new StreamSelectEventLoop();
