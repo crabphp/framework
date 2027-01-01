@@ -141,7 +141,19 @@ final class Server
     public function keepStats(Runtime $runtime, array $about): Runtime
     {
         $directory = $this->files()->stats;
-        return $directory === null ? $runtime : $runtime->stats($directory, $about);
+        if ($directory === null) {
+            return $runtime;
+        }
+        if (isset($about['address'])) {
+            // Read here, before the workers inherit this process's limits.
+            // The shell running status may have different ones.
+            $about['loop'] = $this->app->serverLoop();
+            $about['max_connections'] = (int) $this->app->config->get('server.max_connections');
+            $about['nofile'] = function_exists('posix_getrlimit')
+                ? posix_getrlimit(POSIX_RLIMIT_NOFILE)[0] ?? null
+                : null;
+        }
+        return $runtime->stats($directory, $about);
     }
 
     /**

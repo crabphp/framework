@@ -121,6 +121,38 @@ final class ServerTest extends TestCase
         );
     }
 
+    public function testStatusUsesTheRunningServersDescriptorLimitAndLoop(): void
+    {
+        // Only the child that starts the server lowers its limit.
+        mkdir($this->directory . '/config');
+        $config = $this->directory . '/config/server.php';
+        file_put_contents($config, <<<'PHP'
+            <?php
+            if (!posix_setrlimit(POSIX_RLIMIT_NOFILE, 128, 128)) {
+                throw new RuntimeException('Could not set the test server descriptor limit.');
+            }
+            return ['loop' => 'select', 'max_connections' => 128];
+            PHP);
+        [$status, $output] = $this->cua('start', '--daemon', "--address={$this->address}");
+        self::assertSame(0, $status, $output);
+        self::assertSame('one', $this->get());
+
+        file_put_contents($config, "<?php return ['max_connections' => 32];");
+        $server = $this->awaitStatus(static fn(array $server): bool => $server['state'] === 'running');
+        self::assertSame('select', $server['about']['loop']);
+        self::assertSame(128, $server['about']['max_connections']);
+        self::assertSame(128, $server['about']['nofile']);
+        self::assertStringContainsString('Raise the soft NOFILE limit', $this->cua('status')[1]);
+
+        self::assertSame(0, $this->cua('reload')[0]);
+        $this->awaitStatus(
+            static fn(array $next): bool => $next['pid'] !== $server['pid'] && $next['state'] === 'running',
+        );
+        $output = $this->cua('status')[1];
+        self::assertStringContainsString('32 connections per worker', $output);
+        self::assertStringNotContainsString('Raise the soft NOFILE limit', $output);
+    }
+
     public function testStatusShowsWhatEachWorkerHandledAndWhetherItWasStartedAgain(): void
     {
         [$status, $output] = $this->cua('start', '--daemon', "--address={$this->address}", '--workers=2');
@@ -131,7 +163,15 @@ final class ServerTest extends TestCase
         }
         $server = $this->awaitStatus(static fn(array $server): bool => self::handled($server) === 7);
         self::assertSame(
-            ['address' => $this->address, 'mode' => 'background', 'keeper' => $keeper, 'left' => []],
+            [
+                'address' => $this->address,
+                'mode' => 'background',
+                'keeper' => $keeper,
+                'left' => [],
+                'loop' => \Crab\Engine\EventLoop\PollEventLoop::isSupported() ? 'poll' : 'select',
+                'max_connections' => 512,
+                'nofile' => posix_getrlimit(POSIX_RLIMIT_NOFILE)[0],
+            ],
             $server['about'],
         );
         self::assertMatchesRegularExpression('~ http #\d +\d+ +\d+s +\d requests? ~', $this->cua('status')[1]);

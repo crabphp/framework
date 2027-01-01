@@ -686,6 +686,20 @@ final class App implements Handler, Runner
     }
 
     /**
+     * The backend the server will use, including when it chooses one.
+     *
+     * @internal For the runtime and the server's status.
+     */
+    public function serverLoop(): string
+    {
+        $backend = $this->config->get('server.loop');
+        if ($backend === 'auto') {
+            return PollEventLoop::isSupported() ? 'poll' : 'select';
+        }
+        return $backend;
+    }
+
+    /**
      * A runtime serving this application over HTTP; the `start` command
      * runs it. Each worker assembles its middleware and starts the worker
      * plugins as it starts, so a misconfigured application fails then
@@ -708,10 +722,7 @@ final class App implements Handler, Runner
         $this->define();
         $drain = $this->drain();
         $maxConnections = (int) $this->config->get('server.max_connections');
-        $backend = $this->config->get('server.loop');
-        if ($backend === 'auto') {
-            $backend = PollEventLoop::isSupported() ? 'poll' : 'select';
-        }
+        $backend = $this->serverLoop();
         if ($backend === 'poll' && !PollEventLoop::isSupported()) {
             throw new \InvalidArgumentException(
                 'The server.loop backend poll needs PHP 8.6 or later, for Io\\Poll. Upgrade PHP, or set server.loop to select.',
