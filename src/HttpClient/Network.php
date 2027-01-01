@@ -341,7 +341,7 @@ final class Network implements Transport
     ): ?PooledConnection {
         $left = $deadline - (hrtime(true) / 1_000_000_000);
         if ($left <= 0) {
-            throw new TimedOut('waiting for a connection');
+            throw new TimedOut('preparing to send');
         }
         // The pool waits until cancelled, so the deadline is made a cancellation of its own.
         $limit = new Cancellation();
@@ -353,14 +353,15 @@ final class Network implements Transport
             while (true) {
                 /** @var PooledConnection $slot */
                 $slot = $pool->acquire($limit);
+                // A caller may resume too late to use its turn. Nothing was sent,
+                // so the next borrower can check and reuse the same socket.
+                if ((hrtime(true) / 1_000_000_000) >= $deadline || $cancellation?->isCancelled() === true) {
+                    $pool->release($slot);
+                    $cancellation?->throwIfCancelled();
+                    throw new TimedOut('taking a connection from the pool');
+                }
                 unset($this->idleSince[$origin]);
                 $connection = $slot->connection;
-                // A handed-over slot may resume after its caller's deadline.
-                if ((hrtime(true) / 1_000_000_000) >= $deadline || $cancellation?->isCancelled() === true) {
-                    $connection?->used ? $pool->discard($slot) : $pool->release($slot);
-                    $cancellation?->throwIfCancelled();
-                    throw new TimedOut('waiting for a connection');
-                }
                 if ($connection === null) {
                     try {
                         // Open in the borrowing caller, including after a failed connection freed this slot.

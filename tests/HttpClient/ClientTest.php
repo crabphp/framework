@@ -1758,6 +1758,26 @@ final class ClientTest extends TestCase
         );
     }
 
+    public function testCancellingAfterHandoffPassesTheUntouchedConnectionToTheNextCaller(): void
+    {
+        $server = $this->server(static fn(array $request): string => TestServer::reply(200, $request['target']));
+        $http = $this->client(connections: 1);
+        $first = $this->requestTask($http, $server->url('/first'));
+        $second = $this->requestTask($http, $server->url('/cancelled'), 'POST');
+        $third = $this->requestTask($http, $server->url('/third'));
+        // The first call returns its connection before its observers run.
+        // Cancel the next caller before its queued fiber gets to use it.
+        $first->onComplete(static fn() => $second->cancel());
+
+        $response = $third->await();
+        self::assertInstanceOf(Response::class, $first->result());
+        self::assertInstanceOf(CancelledException::class, $second->result());
+        self::assertInstanceOf(Response::class, $response);
+        self::assertSame('/third', (string) $response->getBody());
+        self::assertSame(['/first', '/third'], array_column($server->requests, 'target'));
+        self::assertSame(1, $server->connections);
+    }
+
     public function testARequestWhoseDeadlinePassesAfterAPoolSlotIsHandedOverIsNeverSent(): void
     {
         $barrier = new DeadlineBarrier();
@@ -1819,6 +1839,8 @@ final class ClientTest extends TestCase
         self::assertTrue($failure->unsent);
         self::assertSame('/after', (string) $http->get($server->url('/after'))->getBody());
         self::assertSame(['/first', '/after'], array_column($server->requests, 'target'));
+        self::assertSame(1, $server->connections);
+        self::assertStringNotContainsString('still busy', $failure->getMessage());
     }
 
     public function testThePluginBindsOneClientPerWorkerFromConfiguration(): void

@@ -143,6 +143,8 @@ $http->timeout(2.0)->get($url);
 
 `timeout()` returns a client that allows the whole call that many seconds: finding the address, connecting, waiting for a free connection, redirects, retries and their pauses all share one deadline. Each later try gets the time left. `http_client.connect_timeout` also limits each connection, within that remaining time. The client you called it on is unchanged, which matters because every request a worker serves shares it.
 
+When a `NetworkException` says all the connections were busy, the call ran out of time in the pool. When it says the client was waiting for the answer, the request reached the sending stage, possibly after a wait in the pool. An HTTP 503 is a response from the other end. Check how many calls each worker makes to that server at once and how long each holds a connection before raising `http_client.connections`.
+
 Give every call to another service a timeout you chose. The default of 30 seconds is longer than most clients of your API will wait.
 
 To give up when your own client has gone, pass its cancellation:
