@@ -352,7 +352,9 @@ final class ServerTest extends TestCase
         [$status, $output] = $this->cua('status');
         self::assertSame(0, $status, $output);
         self::assertMatchesRegularExpression(
-            "~^In the background on {$this->url}, pid {$pid}, up \\d+s\n\n"
+            "~^In the background on {$this->url}, pid {$pid}, up \\d+s\n"
+            . "  HTTP on (?:select|poll), up to 512 connections per worker, soft NOFILE (?:\\d+|unlimited)\n"
+            . "(?:  Raise the soft NOFILE limit .+\n)?\n"
             . "  Worker +Pid +Up +Handled +Connections +Memory +State\n"
             . "  -+  -+  -+  -+  -+  -+  -+\n"
             . "  http #0 +\\d+ +\\d+s +.+ready\n"
