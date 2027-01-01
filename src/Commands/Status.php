@@ -77,7 +77,20 @@ final readonly class Status implements Command
                 $output->line();
             }
             $output->line($this->heading($files, $running, $now));
-            $left = $running['about']['left'] ?? [];
+            $about = $running['about'] ?? [];
+            if (isset($about['loop'], $about['max_connections'])) {
+                $limit = $about['max_connections'];
+                $nofile = $about['nofile'] ?? null;
+                $unit = $limit === 1 ? 'connection' : 'connections';
+                $line = "  HTTP on {$about['loop']}, up to {$limit} {$unit} per worker";
+                $output->line($nofile === null ? $line : "{$line}, soft NOFILE {$nofile}");
+                if (is_int($nofile) && $limit >= $nofile) {
+                    $output->line(
+                        '  Raise the soft NOFILE limit or lower server.max_connections to leave descriptors for files and other sockets.',
+                    );
+                }
+            }
+            $left = $about['left'] ?? [];
             if ($left !== []) {
                 $output->line('  HTTP ALONE. NOT STARTED: ' . implode(', ', $left));
             }

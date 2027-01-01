@@ -196,6 +196,7 @@ Nothing starts a background server again when the machine restarts, or when the 
 ```text
 $ php cua status
 In the background on http://127.0.0.1:8080, pid 4120, up 3h 12m, reloaded 25m ago
+  HTTP on poll, up to 512 connections per worker, soft NOFILE 4096
 
   Worker       Pid   Up      Handled                 Connections  Memory  State
   -----------  ----  ------  ----------------------  -----------  ------  ---------------------
@@ -356,13 +357,15 @@ A worker is replaced only under a supervisor, with PHP's `pcntl` extension; a se
 
 ## How many connections
 
-Every open connection is a file descriptor, and so is every open file, database or Redis connection and log. Each worker is its own process, so these limits apply per worker; four workers hold four times as many connections.
+Run `php cua status` to see the loop the server chose, its connection limit per HTTP worker and the soft limit on open file descriptors (NOFILE) the workers inherited. In `status --json` these are `loop`, `max_connections` and `nofile` under the HTTP server's `about`. The running server records them at startup. Where PHP cannot read the limit, `nofile` is null and the line leaves it out.
 
-`server.loop` is `auto` by default: the `poll` loop on PHP 8.6 and later, which waits with PHP's `Io\Poll` (epoll on Linux, kqueue on macOS and BSD), and the `select` loop before.
+`server.max_connections` defaults to 512. It counts incoming HTTP and upgraded connections together, including idle ones. Each takes a descriptor. Leave room under NOFILE for listeners, logs, open files, database and Redis connections, and the [HTTP client's pools](http-client.md#configuration) for every server you call. For example, 800 incoming connections and four full pools of eight use 832 descriptors before those other costs. `status` warns if the incoming limit alone reaches or exceeds NOFILE. Check your peak usage even if there is no warning.
 
-On the `select` loop a worker holds at most 900 connections (`server.max_connections`), whatever the system allows. PHP's `stream_select()` cannot watch a descriptor numbered 1024 or higher (FD_SETSIZE is compiled into PHP), and the rest of the 1024 is left for files, the database and Redis. Raising the system's descriptor limit does not change this; more workers do. Each turn of the `select` loop also checks every open connection, so idle ones slow the busy ones: on one worker with 800 idle keep-alive connections beside 64 busy ones, `select` served about 52,900 requests a second and `poll` about 65,000.
+With `server.loop` set to `auto`, Crab uses PHP's `Io\Poll` where available from PHP 8.6 (epoll on Linux, kqueue on macOS and BSD). Otherwise it uses `select`. On `select`, Crab refuses a limit above 900. PHP's `stream_select()` needs each watched descriptor number below the compiled `FD_SETSIZE`, usually 1024. Other open files can put a socket over that boundary even with fewer than 900 connections. Raising NOFILE leaves that boundary in place.
 
-For more connections per worker, run PHP 8.6 or later, or install `ev`, `event` or `uv` and set `server.loop` to it. Then raise `server.max_connections`, and raise the per-process descriptor limit too, which is often 1024 by default. Allow `server.max_connections` plus a hundred or so for everything else:
+To compare the loops on PHP 8.6, run the same route with one worker and a fixed number of busy connections. Try `server.loop` set to `select` and then `poll`, reloading between runs. Repeat both with idle keep-alive connections open alongside the busy ones, staying within both limits. Compare worker CPU, latency, throughput and errors. Scanning idle sockets costs `select` time even when few sockets are ready.
+
+For more connections per worker, use `poll` or install `ev`, `event` or `uv` and set `server.loop` to it. Raise `server.max_connections` and, if needed, the descriptor limit in the environment that starts the server. Restart the service after changing that environment.
 
 ```text
 # systemd, in [Service]
@@ -450,6 +453,7 @@ A second server on the same database may have to answer requests and leave the w
 
 ```text
 In the background on http://127.0.0.1:8080, pid 4120, up 3h 12m
+  HTTP on poll, up to 512 connections per worker, soft NOFILE 4096
   HTTP ALONE. NOT STARTED: queue, schedule
 ```
 
